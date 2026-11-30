@@ -8,6 +8,14 @@ spec:
   forwardAuth:
     address: http://authelia.authelia.svc.cluster.local/api/verify?auth=basic
     trustForwardHeader: true
+    # Authelia gets only these headers. Traefik adds the X-Forwarded ones.
+    authRequestHeaders:
+      - Accept
+      - Authorization
+      - Cookie
+      - Proxy-Authorization
+      - User-Agent
+      - X-Requested-With
     maxResponseBodySize: 102400
     authResponseHeaders:
       - Remote-User
