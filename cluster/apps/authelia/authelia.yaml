@@ -470,6 +470,15 @@ data:
             - home
             - cluster
 
+        # Read-only access from outside to one public share.
+        - domain: nextcloud.{{SECRET_DOMAIN}}
+          policy: bypass
+          methods:
+            - GET
+            - HEAD
+          resources:
+            - '^/public\.php/dav/files/{{SECRET_NEXTCLOUD_PUBLIC_SHARE}}/[a-z0-9_-]+\.(yaml|jpg|jpeg|png|mp4)$'
+
         - domain: lam.{{SECRET_DOMAIN}}
           policy: one_factor
 

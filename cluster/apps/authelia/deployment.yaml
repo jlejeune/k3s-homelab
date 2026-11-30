@@ -45,6 +45,11 @@ vars:
       name: cluster-secrets
       namespace: default
       key: SECRET_AUTHELIA_SENDER_EMAIL
+  - targetPath: SECRET_NEXTCLOUD_PUBLIC_SHARE
+    clusterSecret:
+      name: cluster-secrets
+      namespace: default
+      key: SECRET_NEXTCLOUD_PUBLIC_SHARE
 
 deployments:
   - path: .
