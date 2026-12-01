@@ -50,7 +50,7 @@ spec:
       enableServiceLinks: false
       containers:
         - name: zerobyte
-          image: ghcr.io/nicotsx/zerobyte:v0.44
+          image: ghcr.io/nicotsx/zerobyte:v0.46
           imagePullPolicy: IfNotPresent
           securityContext:
             capabilities:
