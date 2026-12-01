@@ -22,7 +22,7 @@ spec:
     spec:
       containers:
         - name: go2rtc
-          image: alexxit/go2rtc:1.9.15
+          image: alexxit/go2rtc:1.10.0
           ports:
             - containerPort: 1984
           readinessProbe:
