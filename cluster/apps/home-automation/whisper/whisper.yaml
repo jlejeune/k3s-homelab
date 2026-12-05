@@ -33,7 +33,7 @@ spec:
     spec:
       containers:
         - name: whisper
-          image: rhasspy/wyoming-whisper:3.9.1
+          image: rhasspy/wyoming-whisper:3.10.1
           args:
             - --model
             - base-int8
