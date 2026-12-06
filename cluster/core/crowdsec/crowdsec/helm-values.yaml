@@ -4,7 +4,8 @@ container_runtime: containerd
 
 config:
   # A repeat offender gets a longer ban: 4 h, then 8 h, 12 h and so on, up to 24 h.
-  # The count comes from the decisions that the LAPI still keeps (about 7 days)
+  # Only decisions older than 1 h count, so one burst that trips several scenarios
+  # at once still gets 4 h. The LAPI keeps the decisions for about 7 days
   profiles.yaml: |
     name: default_ip_remediation
     filters:
@@ -12,7 +13,7 @@ config:
     decisions:
       - type: ban
         duration: 4h
-    duration_expr: Sprintf('%dh', min((GetDecisionsCount(Alert.GetValue()) + 1) * 4, 24))
+    duration_expr: Sprintf('%dh', min((GetDecisionsCount(Alert.GetValue()) - GetDecisionsSinceCount(Alert.GetValue(), '1h') + 1) * 4, 24))
     on_success: break
     ---
     name: default_range_remediation
