@@ -84,5 +84,15 @@
       ],
       datasourceTemplate: 'github-releases',
     },
+    {
+      customType: 'regex',
+      managerFilePatterns: [
+        '/cluster/.+/helm-values\\.ya?ml$/',
+      ],
+      matchStrings: [
+        'moduleName:\\s*github\\.com/(?<depName>[^\\s/]+/[^\\s/]+)\\n\\s+version:\\s*["\']?(?<currentValue>v[^\\s"\']+)',
+      ],
+      datasourceTemplate: 'github-releases',
+    },
   ],
 }
