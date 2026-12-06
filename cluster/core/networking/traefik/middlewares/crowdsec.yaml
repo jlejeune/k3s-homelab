@@ -17,11 +17,14 @@ spec:
       crowdsecLapiScheme: http
       crowdsecLapiHost: crowdsec-service.crowdsec.svc.cluster.local:8080
       crowdsecLapiKey: "{{SECRET_CROWDSEC_BOUNCER_KEY}}"
-      # LAN, WireGuard clients and pods. The plugin takes the client address from
-      # X-Forwarded-For without checking who sent it. Traefik removes that header
-      # from untrusted clients, so do not add forwardedHeaders.trustedIPs to the
-      # entry points without also setting forwardedHeadersTrustedIPs here
+      # LAN, WireGuard clients and pods
       clientTrustedIPs:
         - 192.168.1.0/24
         - 192.168.2.0/24
         - 10.42.0.0/16
+      # From v1.8.2 the plugin reads X-Forwarded-For only from a peer in this list.
+      # Loopback is never a peer, so the header is always ignored and the plugin
+      # uses the client address that Traefik sees. If you trust a proxy in front of
+      # Traefik (for example Cloudflare), add its addresses here
+      forwardedHeadersTrustedIPs:
+        - 127.0.0.1/32
