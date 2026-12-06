@@ -482,6 +482,14 @@ data:
         - domain: lam.{{SECRET_DOMAIN}}
           policy: one_factor
 
+        # FreshRSS checks the API password itself. Mobile clients
+        # (Google Reader and Fever APIs) and WebSub callbacks
+        # (pshb.php) cannot log in to Authelia.
+        - domain: rss.{{SECRET_DOMAIN}}
+          policy: bypass
+          resources:
+            - '^/api/'
+
         - domain: rss.{{SECRET_DOMAIN}}
           policy: one_factor
 
