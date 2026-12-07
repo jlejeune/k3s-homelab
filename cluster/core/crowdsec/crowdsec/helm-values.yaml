@@ -7,6 +7,14 @@ config:
   # Only decisions older than 1 h count, so one burst that trips several scenarios
   # at once still gets 4 h. The LAPI keeps the decisions for about 7 days
   profiles.yaml: |
+    # The bouncer answers a banned client with a 403. CrowdSec reads that answer as
+    # a brute force and used to renew the ban, so a client that kept retrying stayed
+    # banned. This profile drops these alerts while the client has an active ban
+    name: ignore_403_bf_of_banned_clients
+    filters:
+      - Alert.GetScenario() == "crowdsecurity/http-generic-403-bf" && GetActiveDecisionsCount(Alert.GetValue()) > 0
+    on_success: break
+    ---
     name: default_ip_remediation
     filters:
       - Alert.Remediation == true && Alert.GetScope() == "Ip"
