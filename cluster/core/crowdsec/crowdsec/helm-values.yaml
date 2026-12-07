@@ -42,6 +42,18 @@ config:
               evt.Meta.http_status == '404'
               && evt.Meta.traefik_router_name startsWith 'networking-immich-'
               && evt.Meta.http_path matches '^/api/users/[0-9a-fA-F-]+/profile-image'
+      # The Joplin sync asks for items that may not exist yet, so it gets bursts of
+      # 404 answers. They looked like probing and banned a real user on 2026-12-07
+      joplin-sync.yaml: |
+        name: homelab/joplin-sync
+        description: "Ignore 404 answers when the Joplin sync asks for items that do not exist"
+        whitelist:
+          reason: "the Joplin sync checks items that may not exist"
+          expression:
+            - >-
+              evt.Meta.http_status == '404'
+              && evt.Meta.traefik_router_name startsWith 'networking-joplin-'
+              && evt.Meta.http_path matches '^/api/items/root:/[0-9a-fA-F]+[.]md:/content'
 
 agent:
   acquisition:
