@@ -33,7 +33,7 @@ spec:
     spec:
       containers:
         - name: prowlarr
-          image: docker.io/linuxserver/prowlarr:3.1.0.5799-ls171
+          image: docker.io/linuxserver/prowlarr:3.1.0.5799-ls172
           ports:
             - containerPort: 9696
               name: http
