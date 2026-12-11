@@ -3,7 +3,7 @@ helmChart:
   git:
     url: https://github.com/traefik/traefik-helm-chart
     ref:
-      tag: v43.1.0
+      tag: v43.2.0
     subDir: traefik
   releaseName: traefik
   namespace: networking
