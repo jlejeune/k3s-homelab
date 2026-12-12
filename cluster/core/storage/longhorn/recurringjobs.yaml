@@ -1,0 +1,29 @@
+---
+# Weekly backup of each Longhorn volume to the NFS backup target.
+# Longhorn keeps the 4 newest backups of each volume and deletes the older ones.
+# The "default" group contains each volume that has no recurring job label.
+# To skip a volume, give its PVC these labels:
+#   recurring-job.longhorn.io/source: enabled
+#   recurring-job-group.longhorn.io/no-backup: enabled
+# No RecurringJob uses the "no-backup" group.
+# Helm charts create some PVCs, so the labels of these PVCs are not in git.
+# We set their labels with "kubectl label pvc" on the live cluster:
+#   monitoring/server-volume-victoria-metrics-single-server-0
+#   monitoring/prometheus-prometheus-prometheus-db-prometheus-prometheus-prometheus-0
+apiVersion: longhorn.io/v1beta2
+kind: RecurringJob
+metadata:
+  name: backup-weekly
+  namespace: storage
+spec:
+  name: backup-weekly
+  task: backup
+  # Sunday at 03:00 (UTC)
+  cron: "0 3 * * 0"
+  retain: 4
+  retentionPolicy: count-based
+  concurrency: 2
+  groups:
+    - default
+  labels: {}
+  parameters: {}

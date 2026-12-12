@@ -4,6 +4,11 @@ kind: PersistentVolumeClaim
 metadata:
   name: whisper-pvc
   namespace: home-automation
+  labels:
+    # The data can be downloaded again, so Longhorn does not back up this volume.
+    # The PVC sets the recurring job labels of the volume.
+    recurring-job.longhorn.io/source: enabled
+    recurring-job-group.longhorn.io/no-backup: enabled
 spec:
   storageClassName: longhorn
   accessModes:
