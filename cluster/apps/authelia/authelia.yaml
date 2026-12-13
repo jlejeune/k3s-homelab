@@ -426,6 +426,19 @@ data:
         - domain: status.{{SECRET_DOMAIN}}
           policy: one_factor
 
+        # Sonarr and Radarr check the API key on /api/ themselves.
+        # Home Assistant cannot log in to Authelia, so it reaches
+        # the API only from the home and cluster networks.
+        - domain:
+            - sonarr.{{SECRET_DOMAIN}}
+            - radarr.{{SECRET_DOMAIN}}
+          policy: bypass
+          networks:
+            - home
+            - cluster
+          resources:
+            - '^/api/'
+
         - domain: sonarr.{{SECRET_DOMAIN}}
           policy: one_factor
 
