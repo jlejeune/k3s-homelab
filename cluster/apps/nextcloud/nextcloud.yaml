@@ -170,19 +170,24 @@ spec:
           containers:
             - name: nextcloud-cron
               image: nextcloud:35.0.4-apache
-              command:
-                - su
-                - -s
-                - /bin/bash
-                - www-data
-                - -c
-                - php -f /var/www/html/cron.php
+              command: ["/bin/bash", "-c"]
+              # Background jobs on the SMB external storage need smbclient,
+              # like the web pod. If the install fails, cron.php still runs.
+              args:
+                - |
+                  { apt-get update -qq \
+                    && apt-get install -y -qq smbclient libsmbclient-dev \
+                    && pecl install smbclient \
+                    && docker-php-ext-enable smbclient; } \
+                    || echo "smbclient install failed, cron runs without it" >&2
+                  exec su -s /bin/bash www-data \
+                    -c "php -f /var/www/html/cron.php"
               resources:
                 requests:
                   memory: 128Mi
                   cpu: 50m
                 limits:
-                  memory: 256Mi
+                  memory: 512Mi
               volumeMounts:
                 - name: data
                   mountPath: /var/www/html
