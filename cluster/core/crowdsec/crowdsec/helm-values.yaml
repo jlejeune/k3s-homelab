@@ -12,7 +12,7 @@ config:
     # banned. This profile drops these alerts while the client has an active ban
     name: ignore_403_bf_of_banned_clients
     filters:
-      - Alert.GetScenario() == "crowdsecurity/http-generic-403-bf" && GetActiveDecisionsCount(Alert.GetValue()) > 0
+      - Alert.GetScenario() endsWith "/http-generic-403-bf" && GetActiveDecisionsCount(Alert.GetValue()) > 0
     on_success: break
     ---
     name: default_ip_remediation
