@@ -27,8 +27,10 @@ mail_relay_host: "192.168.1.203"
 mail_relay_port: 25
 mail_domain: "jlejeune.home"
 claude_user: "jlejeune"
-# Remote Control starts every session in this directory. The home directory
-# lets a session work in any project: tell Claude which folder to use.
-claude_workdir: "/home/{{ claude_user }}"
+# Remote Control starts every session in this directory. A session can work in
+# any project below it: tell Claude which folder to use. Do not use the home
+# directory: Claude Code never records its trust, so the service cannot start
+# sessions there.
+claude_workdir: "/home/{{ claude_user }}/dev"
 claude_remote_spawn: "same-dir"
 claude_remote_permission_mode: "default"

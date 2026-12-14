@@ -24,9 +24,9 @@ ansible-galaxy collection install -r requirements.yml
 
 #### Claude Code on galadriel
 
-The `claude` tag installs Claude Code for `jlejeune` with the official installer. It then installs `claude-remote.service`, which runs `claude remote-control` in the home directory of `jlejeune` (`claude_workdir`). Each session starts in that directory and can then work in any project below it. Tell Claude which folder to use, for example "work in ~/dev/github.com/jlejeune/k3s-homelab". The `~/.claude` files come from chezmoi, in the `user` tag.
+The `claude` tag installs Claude Code for `jlejeune` with the official installer. It then installs `claude-remote.service`, which runs `claude remote-control` in `~/dev` of `jlejeune` (`claude_workdir`). Each session starts in that directory and can then work in any project below it. Tell Claude which folder to use, for example "work in github.com/jlejeune/k3s-homelab". Do not set `claude_workdir` to the home directory: Claude Code never records the trust of the home directory, so the service cannot start sessions there. The `~/.claude` files come from chezmoi, in the `user` tag.
 
-Before the service can start, log in once by hand on galadriel as `jlejeune`: run `claude` in the home directory, log in with the claude.ai account and accept the trust prompt. Then apply the role:
+Before the service can start, log in once by hand on galadriel as `jlejeune`: run `claude` in `~/dev`, log in with the claude.ai account and accept the trust prompt. Then apply the role:
 
 ```sh
 ansible-playbook playbooks/bootstrap.yml -l galadriel --tags claude
