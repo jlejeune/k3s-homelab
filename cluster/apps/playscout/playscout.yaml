@@ -1,7 +1,8 @@
 ---
 # The playscout report is built every week by GitHub Actions in the private
-# repository jlejeune/playscout. The fetcher container downloads the artifact
-# of the newest successful run, and nginx serves report.html.
+# repository jlejeune/playscout. The fetcher container downloads the report
+# of every run that GitHub still keeps (90 days) and builds an index page.
+# nginx serves the files.
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -10,37 +11,120 @@ metadata:
 data:
   fetch.sh: |
     #!/bin/sh
-    # Download the newest playscout report from GitHub Actions, then check
-    # again every INTERVAL seconds. Do not use curly braces with a hash or a
-    # percent sign in this script: kluctl renders this file as a template.
+    # Keep a copy of every playscout report that GitHub Actions still has
+    # (artifacts expire after 90 days) and build a page that lists them.
+    # Check again every INTERVAL seconds. Do not use curly braces with a hash
+    # or a percent sign in this script: kluctl renders this file as a template.
     set -u
     apk add --no-cache curl jq unzip >/dev/null
     API="https://api.github.com/repos/$REPO"
     AUTH="Authorization: Bearer $GITHUB_TOKEN"
     HTML=/usr/share/nginx/html
-    if [ ! -f "$HTML/index.html" ]; then
-      echo '<!doctype html><meta charset="utf-8"><title>playscout</title><p>Waiting for the first report.</p>' > "$HTML/index.html"
-    fi
-    last=""
+    RUNS="$HTML/runs"
+    mkdir -p "$RUNS"
+
+    # Write a file next to the old one, then rename it, so that nginx never
+    # serves a half-written file.
+    publish() {
+      cp "$1" "$2.tmp" && mv "$2.tmp" "$2"
+    }
+
+    # Download the artifact of one run into $RUNS/<run id>, with a "meta" file:
+    # date, event and the number of go, maybe and skip idea sheets.
+    fetch_run() {
+      id="$1"; date="$2"; event="$3"
+      url=$(curl -fsS -H "$AUTH" "$API/actions/runs/$id/artifacts" | jq -r '[.artifacts[] | select(.expired | not)][0].archive_download_url // empty')
+      [ -n "$url" ] || return 1
+      rm -rf /tmp/report.zip "$RUNS/$id.tmp"
+      curl -fsSL -H "$AUTH" -o /tmp/report.zip "$url" || return 1
+      unzip -q /tmp/report.zip -d "$RUNS/$id.tmp" && [ -f "$RUNS/$id.tmp/report.html" ] || return 1
+      md="$RUNS/$id.tmp/report.md"
+      go=$(grep -c 'verdict: go)' "$md" 2>/dev/null)
+      maybe=$(grep -c 'verdict: maybe)' "$md" 2>/dev/null)
+      skip=$(grep -c 'verdict: skip)' "$md" 2>/dev/null)
+      echo "$date $event $go $maybe $skip" > "$RUNS/$id.tmp/meta"
+      mv "$RUNS/$id.tmp" "$RUNS/$id"
+      echo "report of run $id ($date) downloaded"
+    }
+
+    # Build index.html from the list of runs, newest first.
+    build_index() {
+      {
+        cat <<'HEAD'
+    <!doctype html>
+    <html lang="en">
+    <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>playscout reports</title>
+    <style>
+    :root { color-scheme: light; --page: #f9f9f7; --surface: #fcfcfb; --ink: #0b0b0b; --ink-2: #52514e; --grid: #e1e0d9; --border: rgba(11,11,11,0.10); --link: #2a78d6; --good: #0ca30c; --warning: #fab219; --critical: #d03b3b; }
+    @media (prefers-color-scheme: dark) { :root { color-scheme: dark; --page: #0d0d0d; --surface: #1a1a19; --ink: #f0efec; --ink-2: #c3c2b7; --grid: #2c2c2a; --border: rgba(255,255,255,0.10); --link: #3987e5; } }
+    body { margin: 0; background: var(--page); color: var(--ink); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+    main { max-width: 820px; margin: 0 auto; padding: 32px 20px 64px; }
+    h1 { font-size: 26px; margin: 0 0 4px; }
+    p.meta { color: var(--ink-2); margin: 0 0 20px; }
+    .wrap { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; overflow-x: auto; }
+    table { border-collapse: collapse; width: 100%; }
+    th, td { padding: 10px 12px; text-align: left; border-bottom: 1px solid var(--grid); }
+    th { color: var(--ink-2); font-weight: 600; }
+    tr:last-child td { border-bottom: 0; }
+    td.n { text-align: right; font-variant-numeric: tabular-nums; }
+    a { color: var(--link); }
+    .badge { display: inline-block; padding: 0 8px; border-radius: 999px; font-size: 13px; font-weight: 600; margin-right: 4px; white-space: nowrap; }
+    .go { background: var(--good); color: #fff; } .maybe { background: var(--warning); color: #0b0b0b; } .skip { background: var(--critical); color: #fff; }
+    .tag { color: var(--ink-2); font-size: 13px; }
+    </style>
+    </head>
+    <body>
+    <main>
+    <h1>playscout reports</h1>
+    <p class="meta">Reports of the weekly playscout runs. GitHub keeps them for 90 days.</p>
+    <div class="wrap"><table>
+    <thead><tr><th>Date</th><th>Idea sheets</th><th>Files</th></tr></thead>
+    <tbody>
+    HEAD
+        first=1
+        while read -r id; do
+          [ -f "$RUNS/$id/meta" ] || continue
+          read -r date event go maybe skip < "$RUNS/$id/meta"
+          tag=""
+          [ "$event" = "workflow_dispatch" ] && tag=' <span class="tag">started by hand</span>'
+          [ "$first" = 1 ] && tag="$tag"' <span class="tag">latest</span>'
+          first=0
+          echo "<tr><td><a href=\"runs/$id/report.html\">$(echo "$date" | cut -c1-16 | tr T ' ') UTC</a>$tag</td>"
+          echo "<td><span class=\"badge go\">✓ $go go</span><span class=\"badge maybe\">! $maybe maybe</span><span class=\"badge skip\">✕ $skip skip</span></td>"
+          echo "<td><a href=\"runs/$id/opportunities.csv\">CSV</a> · <a href=\"runs/$id/report.md\">Markdown</a></td></tr>"
+        done < /tmp/runs.list
+        [ "$first" = 1 ] && echo '<tr><td colspan="3">Waiting for the first report.</td></tr>'
+        echo '</tbody></table></div></main></body></html>'
+      } > /tmp/index.html
+      publish /tmp/index.html "$HTML/index.html"
+    }
+
+    : > /tmp/runs.list
+    [ -f "$HTML/index.html" ] || build_index
     while true; do
-      run=$(curl -fsS -H "$AUTH" "$API/actions/workflows/scout.yml/runs?status=success&per_page=1" | jq -r '.workflow_runs[0].id // empty')
-      if [ -z "$run" ]; then
-        echo "no successful run found, or the GitHub API failed"
-      elif [ "$run" != "$last" ]; then
-        url=$(curl -fsS -H "$AUTH" "$API/actions/runs/$run/artifacts" | jq -r '.artifacts[0].archive_download_url // empty')
-        rm -rf /tmp/new /tmp/report.zip
-        if [ -n "$url" ] && curl -fsSL -H "$AUTH" -o /tmp/report.zip "$url" && unzip -q /tmp/report.zip -d /tmp/new && [ -f /tmp/new/report.html ]; then
-          # Copy the files next to the old ones, then rename them, so that
-          # nginx never serves a half-written page.
-          for f in report.html report.md opportunities.csv; do
-            [ -f "/tmp/new/$f" ] && cp "/tmp/new/$f" "$HTML/.$f" && mv "$HTML/.$f" "$HTML/$f"
-          done
-          cp "$HTML/report.html" "$HTML/.index.html" && mv "$HTML/.index.html" "$HTML/index.html"
-          last="$run"
-          echo "report of run $run published"
-        else
-          echo "could not download the artifact of run $run"
-        fi
+      # Filter on the conclusion with jq: the status=success filter of the
+      # API can miss runs that succeeded.
+      if curl -fsS -H "$AUTH" "$API/actions/workflows/scout.yml/runs?per_page=50" \
+          | jq -r '.workflow_runs[] | select(.conclusion == "success") | "\(.id) \(.created_at) \(.event)"' > /tmp/runs.all; then
+        : > /tmp/runs.list
+        while read -r id date event; do
+          [ -d "$RUNS/$id" ] || fetch_run "$id" "$date" "$event" || echo "no report for run $id"
+          [ -d "$RUNS/$id" ] && echo "$id" >> /tmp/runs.list
+        done < /tmp/runs.all
+        # Remove the reports of runs that GitHub no longer lists.
+        for dir in "$RUNS"/*; do
+          [ -d "$dir" ] || continue
+          grep -qx "$(basename "$dir")" /tmp/runs.list || rm -rf "$dir"
+        done
+        # The newest report also stays at /report.html, a link that never changes.
+        newest=$(head -n 1 /tmp/runs.list)
+        [ -n "$newest" ] && publish "$RUNS/$newest/report.html" "$HTML/report.html"
+        build_index
+      else
+        echo "the GitHub API failed, the page keeps the reports it has"
       fi
       sleep "$INTERVAL"
     done
