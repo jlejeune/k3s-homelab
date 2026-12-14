@@ -506,4 +506,7 @@ data:
         - domain: rss.{{SECRET_DOMAIN}}
           policy: one_factor
 
+        - domain: playscout.{{SECRET_DOMAIN}}
+          policy: one_factor
+
     ...

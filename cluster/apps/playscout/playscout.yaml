@@ -1,0 +1,147 @@
+---
+# The playscout report is built every week by GitHub Actions in the private
+# repository jlejeune/playscout. The fetcher container downloads the artifact
+# of the newest successful run, and nginx serves report.html.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: playscout
+  namespace: playscout
+data:
+  fetch.sh: |
+    #!/bin/sh
+    # Download the newest playscout report from GitHub Actions, then check
+    # again every INTERVAL seconds. Do not use curly braces with a hash or a
+    # percent sign in this script: kluctl renders this file as a template.
+    set -u
+    apk add --no-cache curl jq unzip >/dev/null
+    API="https://api.github.com/repos/$REPO"
+    AUTH="Authorization: Bearer $GITHUB_TOKEN"
+    HTML=/usr/share/nginx/html
+    if [ ! -f "$HTML/index.html" ]; then
+      echo '<!doctype html><meta charset="utf-8"><title>playscout</title><p>Waiting for the first report.</p>' > "$HTML/index.html"
+    fi
+    last=""
+    while true; do
+      run=$(curl -fsS -H "$AUTH" "$API/actions/workflows/scout.yml/runs?status=success&per_page=1" | jq -r '.workflow_runs[0].id // empty')
+      if [ -z "$run" ]; then
+        echo "no successful run found, or the GitHub API failed"
+      elif [ "$run" != "$last" ]; then
+        url=$(curl -fsS -H "$AUTH" "$API/actions/runs/$run/artifacts" | jq -r '.artifacts[0].archive_download_url // empty')
+        rm -rf /tmp/new /tmp/report.zip
+        if [ -n "$url" ] && curl -fsSL -H "$AUTH" -o /tmp/report.zip "$url" && unzip -q /tmp/report.zip -d /tmp/new && [ -f /tmp/new/report.html ]; then
+          # Copy the files next to the old ones, then rename them, so that
+          # nginx never serves a half-written page.
+          for f in report.html report.md opportunities.csv; do
+            [ -f "/tmp/new/$f" ] && cp "/tmp/new/$f" "$HTML/.$f" && mv "$HTML/.$f" "$HTML/$f"
+          done
+          cp "$HTML/report.html" "$HTML/.index.html" && mv "$HTML/.index.html" "$HTML/index.html"
+          last="$run"
+          echo "report of run $run published"
+        else
+          echo "could not download the artifact of run $run"
+        fi
+      fi
+      sleep "$INTERVAL"
+    done
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: playscout
+  namespace: playscout
+  labels:
+    app.kubernetes.io/instance: playscout
+  annotations:
+    reloader.stakater.com/auto: "true"
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/instance: playscout
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/instance: playscout
+    spec:
+      restartPolicy: Always
+      containers:
+        - name: nginx
+          image: nginxinc/nginx-unprivileged:1.31.7-alpine
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8080
+              name: http
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 8080
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /
+              port: 8080
+            initialDelaySeconds: 10
+            periodSeconds: 30
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 64Mi
+          volumeMounts:
+            - mountPath: /usr/share/nginx/html
+              name: html
+        - name: fetcher
+          image: alpine:3.25.0
+          imagePullPolicy: IfNotPresent
+          command: ["/bin/sh", "/scripts/fetch.sh"]
+          env:
+            - name: REPO
+              value: jlejeune/playscout
+            # Check for a new run every hour.
+            - name: INTERVAL
+              value: "3600"
+            - name: GITHUB_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: playscout
+                  key: GITHUB_TOKEN
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 128Mi
+          volumeMounts:
+            - mountPath: /usr/share/nginx/html
+              name: html
+            - mountPath: /scripts
+              name: scripts
+      securityContext:
+        # nginx-unprivileged runs as uid 101 and must read the files
+        # that the fetcher (root) writes.
+        fsGroup: 101
+      volumes:
+        - name: html
+          emptyDir:
+            sizeLimit: 50Mi
+        - name: scripts
+          configMap:
+            name: playscout
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: playscout
+  namespace: playscout
+spec:
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+  selector:
+    app.kubernetes.io/instance: playscout
