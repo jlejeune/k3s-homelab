@@ -2,8 +2,8 @@
 # Install Claude Code for the user, then run Remote Control as a system
 # service, so that you can start sessions from the phone. The ~/.claude files
 # (CLAUDE.md, plugins) come from chezmoi, in the `user` tasks. You must log in
-# once by hand as the service user (run `claude` in the project directory and
-# accept the trust prompt). Until the login exists, this task enables the
+# once by hand as the service user (run `claude` in claude_workdir and accept
+# the trust prompt). Until the login exists, this task enables the
 # service but does not start it. Claude Code updates itself after the install.
 - name: Check if Claude Code is installed
   ansible.builtin.stat:

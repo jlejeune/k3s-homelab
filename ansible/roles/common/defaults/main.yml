@@ -27,6 +27,8 @@ mail_relay_host: "192.168.1.203"
 mail_relay_port: 25
 mail_domain: "jlejeune.home"
 claude_user: "jlejeune"
-claude_workdir: "/home/jlejeune/dev/github.com/jlejeune/k3s-homelab"
+# Remote Control starts every session in this directory. The home directory
+# lets a session work in any project: tell Claude which folder to use.
+claude_workdir: "/home/{{ claude_user }}"
 claude_remote_spawn: "same-dir"
 claude_remote_permission_mode: "default"

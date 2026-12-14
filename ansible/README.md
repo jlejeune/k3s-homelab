@@ -24,15 +24,15 @@ ansible-galaxy collection install -r requirements.yml
 
 #### Claude Code on galadriel
 
-The `claude` tag installs Claude Code for `jlejeune` with the official installer. It then installs `claude-remote.service`, which runs `claude remote-control` in the repository clone. The `~/.claude` files come from chezmoi, in the `user` tag.
+The `claude` tag installs Claude Code for `jlejeune` with the official installer. It then installs `claude-remote.service`, which runs `claude remote-control` in the home directory of `jlejeune` (`claude_workdir`). Each session starts in that directory and can then work in any project below it. Tell Claude which folder to use, for example "work in ~/dev/github.com/jlejeune/k3s-homelab". The `~/.claude` files come from chezmoi, in the `user` tag.
 
-Before the service can start, log in once by hand on galadriel as `jlejeune`: run `claude` in the repository directory, log in with the claude.ai account and accept the trust prompt. Then apply the role:
+Before the service can start, log in once by hand on galadriel as `jlejeune`: run `claude` in the home directory, log in with the claude.ai account and accept the trust prompt. Then apply the role:
 
 ```sh
 ansible-playbook playbooks/bootstrap.yml -l galadriel --tags claude
 ```
 
-Without the login, Ansible installs and enables the service but leaves it stopped. Claude Code updates itself, so Ansible does not install it again. Use `claude_remote_spawn` (`same-dir`, `worktree` or `session`) and `claude_remote_permission_mode` in `inventory/host_vars/galadriel.yml` to change the behavior.
+Without the login, Ansible installs and enables the service but leaves it stopped. Claude Code updates itself, so Ansible does not install it again. Use `claude_remote_spawn` (`same-dir`, `worktree` or `session`), `claude_remote_permission_mode` and `claude_workdir` in `inventory/host_vars/galadriel.yml` to change the behavior.
 
 #### LocalSend on galadriel
 
