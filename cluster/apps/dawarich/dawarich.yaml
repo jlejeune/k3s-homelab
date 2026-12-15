@@ -145,6 +145,18 @@ spec:
         - name: dawarich-data
           persistentVolumeClaim:
             claimName: dawarich-data-pvc
+      # On a Raspberry Pi node, the start takes about 5 minutes. The startup
+      # probe then stops the container before the server answers.
+      affinity:
+        nodeAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 80
+              preference:
+                matchExpressions:
+                  - key: kubernetes.io/arch
+                    operator: In
+                    values:
+                      - amd64
 ---
 apiVersion: apps/v1
 kind: Deployment
