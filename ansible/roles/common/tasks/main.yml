@@ -126,3 +126,10 @@
     apply:
       tags: inotify
   tags: inotify
+
+- include_tasks:
+    file: readahead.yml
+    apply:
+      tags: readahead
+  tags: readahead
+  when: ansible_architecture == 'aarch64'

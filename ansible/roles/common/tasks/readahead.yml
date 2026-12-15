@@ -1,0 +1,16 @@
+---
+# Some USB disk adapters report a very large optimal I/O size, and the kernel
+# then sets the readahead to 64 MB. One missing memory page can cause a read of
+# many megabytes, and this kept the disk of merry at 100 MB/s (2026-12-15).
+# A program keeps the old value until it restarts, so reboot the node after
+# the first run.
+- name: Set the readahead of USB disks to the kernel default
+  ansible.builtin.copy:
+    dest: /etc/udev/rules.d/99-usb-readahead.rules
+    content: |
+      ACTION=="add|change", SUBSYSTEM=="block", ENV{DEVTYPE}=="disk", KERNEL=="sd*", SUBSYSTEMS=="usb", ATTR{queue/read_ahead_kb}="128"
+    owner: root
+    group: root
+    mode: "0644"
+  become: true
+  notify: apply block udev rules

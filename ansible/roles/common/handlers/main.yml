@@ -20,6 +20,10 @@
     name: postfix
     state: restarted
 
+- name: apply block udev rules
+  ansible.builtin.shell: udevadm control --reload && udevadm trigger --action=change --subsystem-match=block --sysname-match='sd[a-z]'
+  become: true
+
 - name: reload systemd
   ansible.builtin.systemd_service:
     daemon_reload: true
