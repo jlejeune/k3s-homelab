@@ -82,7 +82,7 @@ spec:
             - name: ZIGBEE2MQTT_CONFIG_ADVANCED_HOMEASSISTANT_STATUS_TOPIC
               value: homeassistant/status
             - name: ZIGBEE2MQTT_CONFIG_ADVANCED_LOG_LEVEL
-              value: debug
+              value: info
             - name: ZIGBEE2MQTT_CONFIG_ADVANCED_LOG_OUTPUT
               value: '["console"]'
             - name: ZIGBEE2MQTT_CONFIG_ADVANCED_CHANNEL
