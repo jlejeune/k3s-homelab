@@ -15,6 +15,8 @@ k3s_master_init_args: >-
 
 k3s_master_taint: "{{ true if groups['k3s_workers'] | default([]) | length >= 1 else false }}"
 
+# The SSD of theoden freezes for up to 10 seconds. All of k3s stops when one of these
+# three components does not renew its lease in time, so each one needs the longer values.
 k3s_master_extra_args: >-
   {{ extra_args }}
   {{ k3s_master_init_args }}
@@ -30,6 +32,12 @@ k3s_master_extra_args: >-
   --kube-controller-arg leader-elect-lease-duration=60s
   --kube-controller-arg leader-elect-renew-deadline=30s
   --kube-controller-arg leader-elect-retry-period=10s
+  --kube-scheduler-arg leader-elect-lease-duration=60s
+  --kube-scheduler-arg leader-elect-renew-deadline=30s
+  --kube-scheduler-arg leader-elect-retry-period=10s
+  --kube-cloud-controller-manager-arg leader-elect-lease-duration=60s
+  --kube-cloud-controller-manager-arg leader-elect-renew-deadline=30s
+  --kube-cloud-controller-manager-arg leader-elect-retry-period=10s
   --etcd-arg heartbeat-interval=500
   --etcd-arg election-timeout=5000
   --etcd-arg quota-backend-bytes=8589934592
