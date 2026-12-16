@@ -79,15 +79,19 @@ server:
                 description: {% raw %}"{{ $labels.mountpoint }} est monté en read-only sur {{ $labels.instance }}."{% endraw %}
 
             - alert: NodeContainerMetricsMissing
+              # container_fs_usage_bytes counts the mounts that cAdvisor knows on the node, not the
+              # containers. The pod count comes from the kubelet and not from kube-state-metrics:
+              # each gap in kube-state-metrics resolved the alert, which then fired again after 30m.
+              # Both branches must return only the instance label, or a branch change also resolves it.
               expr: >
                 (
                   count by (instance) (container_fs_usage_bytes{job="kubernetes-nodes-cadvisor"})
                   / on (instance)
-                  label_replace(count by (node) ((kube_pod_status_phase{phase="Running"} == 1) * on (namespace, pod) group_left (node) kube_pod_info), "instance", "$1", "node", "(.+)")
+                  sum by (instance) (kubelet_running_pods{job="kubernetes-nodes"})
                 ) < 2
                 or
                 (
-                  label_replace(count by (node) ((kube_pod_status_phase{phase="Running"} == 1) * on (namespace, pod) group_left (node) kube_pod_info), "instance", "$1", "node", "(.+)")
+                  sum by (instance) (kubelet_running_pods{job="kubernetes-nodes"})
                   unless on (instance)
                   count by (instance) (container_fs_usage_bytes{job="kubernetes-nodes-cadvisor"})
                 ) * 0
@@ -95,8 +99,8 @@ server:
               labels:
                 severity: warning
               annotations:
-                summary: {% raw %}"Métriques conteneurs incomplètes sur {{ $labels.instance }}"{% endraw %}
-                description: {% raw %}"cAdvisor ne remonte presque plus de séries de filesystem par conteneur sur {{ $labels.instance }} ({{ $value | humanize }} par pod, normal: 4 à 6) depuis 30 minutes. Redémarrer k3s-node sur ce nœud rétablit les métriques."{% endraw %}
+                summary: {% raw %}"Métriques de montages incomplètes sur {{ $labels.instance }}"{% endraw %}
+                description: {% raw %}"cAdvisor ne remonte que {{ printf `%.1f` $value }} montage(s) disque par pod sur {{ $labels.instance }} (seuil: 2) depuis 30 minutes. Cas habituel: le nœud a redémarré et cAdvisor n'a pas vu les montages des pods. Si la valeur n'est pas 0, les métriques CPU et mémoire des conteneurs restent en général disponibles. Redémarrer k3s-node sur ce nœud rétablit les métriques."{% endraw %}
 
         - name: kubernetes.rules
           rules:
