@@ -286,7 +286,7 @@ spec:
         fsGroup: 1001
       containers:
         - name: tracearr
-          image: ghcr.io/connorgallopo/tracearr:3.3.0
+          image: ghcr.io/connorgallopo/tracearr:3.3.3
           securityContext:
             runAsUser: 1001
             runAsGroup: 1001
