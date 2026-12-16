@@ -1,0 +1,182 @@
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: audiobookshelf-digest-script
+  namespace: media-automation
+data:
+  digest.py: |
+    {% raw %}
+    """Send one Discord message per day with the new podcast episodes.
+
+    Audiobookshelf can only send one notification per episode. This script
+    lists the episodes that it added in the last day, grouped by podcast.
+    It sends nothing if there is no new episode. Audiobookshelf leaves out
+    the episodes that the owner of the API key already finished.
+    """
+    import json
+    import os
+    import sys
+    import urllib.request
+    from datetime import datetime, timedelta, timezone
+
+    ABS_URL = os.environ["ABS_URL"]
+    PUBLIC_URL = os.environ["PUBLIC_URL"]
+    DRY_RUN = os.environ.get("DRY_RUN") == "1"
+    # About two weeks of episodes. The API sorts by publication date, so the
+    # margin also covers an episode that was published before it was added.
+    EPISODE_LIMIT = 100
+    # Discord refuses a longer embed description.
+    MAX_DESCRIPTION = 4096
+
+
+    def window():
+        """Return the last 24 hours, aligned on the half hour.
+
+        The alignment gives a late start or a retry the same limits, so two
+        daily runs do not overlap and do not leave a gap. The two days of the
+        year when the clock changes are the exception (one hour). The image
+        has no time zone data, so the script uses UTC.
+        """
+        now = datetime.now(timezone.utc)
+        end = now.replace(minute=now.minute // 30 * 30, second=0, microsecond=0)
+        return end - timedelta(days=1), end
+
+
+    def api(path):
+        headers = {"Authorization": f"Bearer {os.environ['ABS_API_KEY']}"}
+        req = urllib.request.Request(f"{ABS_URL}/api/{path}", headers=headers)
+        with urllib.request.urlopen(req, timeout=60) as resp:
+            return json.load(resp)
+
+
+    def new_episodes(start, end):
+        start_ms, end_ms = start.timestamp() * 1000, end.timestamp() * 1000
+        out = []
+        for library in api("libraries")["libraries"]:
+            if library["mediaType"] != "podcast":
+                continue
+            path = f"libraries/{library['id']}/recent-episodes?limit={EPISODE_LIMIT}"
+            out += [ep for ep in api(path)["episodes"] if start_ms <= ep["addedAt"] < end_ms]
+        return out
+
+
+    def clean(text, limit=150):
+        """Keep a title on one line and stop it from changing the layout."""
+        text = " ".join((text or "Sans titre").split())
+        if len(text) > limit:
+            text = text[:limit - 1] + "…"
+        return "".join("\\" + c if c in "\\*_~`|[]<>" else c for c in text)
+
+
+    def description(episodes):
+        podcasts = {}
+        for ep in sorted(episodes, key=lambda ep: ep["addedAt"]):
+            name = ep["podcast"]["metadata"]["title"]
+            podcasts.setdefault((name, ep["libraryItemId"]), []).append(ep["title"])
+        lines = []
+        for (name, item_id), titles in sorted(podcasts.items(), key=lambda p: p[0][0].casefold()):
+            lines.append((0, f"**[{clean(name)}]({PUBLIC_URL}/item/{item_id})**"))
+            lines += [(1, f"- {clean(title)}") for title in titles]
+
+        out, size, left = [], 0, len(episodes)
+        for count, line in lines:
+            # Keep 50 characters for the last line.
+            if size + len(line) + 1 > MAX_DESCRIPTION - 50:
+                out.append(f"… et {left} de plus")
+                break
+            out.append(line)
+            size += len(line) + 1
+            left -= count
+        return "\n".join(out)
+
+
+    def main():
+        start, end = window()
+        episodes = new_episodes(start, end)
+        print(f"{len(episodes)} new episode(s) from {start} to {end}")
+        if not episodes:
+            return
+        title = "1 nouvel épisode" if len(episodes) == 1 else f"{len(episodes)} nouveaux épisodes"
+        payload = {
+            "username": "Audiobookshelf",
+            "allowed_mentions": {"parse": []},
+            "embeds": [{"title": title, "description": description(episodes)}],
+        }
+        if DRY_RUN:
+            print(json.dumps(payload, ensure_ascii=False, indent=2))
+            return
+        # Discord blocks the default User-Agent of urllib.
+        headers = {"Content-Type": "application/json", "User-Agent": "audiobookshelf-digest/1.0"}
+        req = urllib.request.Request(
+            os.environ["DISCORD_WEBHOOK_URL"], data=json.dumps(payload).encode(),
+            headers=headers, method="POST")
+        urllib.request.urlopen(req, timeout=30).close()
+        print("Digest sent")
+
+
+    if __name__ == "__main__":
+        try:
+            main()
+        except Exception as exc:  # noqa: BLE001
+            print(f"digest failed: {exc!r}", file=sys.stderr)
+            sys.exit(1)
+    {% endraw %}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: audiobookshelf-digest
+  namespace: media-automation
+spec:
+  # Audiobookshelf downloads new episodes at the start of each hour. The script
+  # aligns its time window on the half hour, so keep the minute at 0 or 30.
+  schedule: "30 18 * * *"
+  timeZone: {{TZ}}
+  concurrencyPolicy: Forbid
+  # A later start moves the time window of the script.
+  startingDeadlineSeconds: 1200
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      template:
+        spec:
+          restartPolicy: Never
+          securityContext:
+            runAsUser: 1026
+            runAsGroup: 100
+          containers:
+            - name: digest
+              image: python:3.15-alpine
+              command: ["python3", "-I", "/scripts/digest.py"]
+              env:
+                - name: ABS_URL
+                  value: http://audiobookshelf.media-automation.svc.cluster.local:13378
+                - name: PUBLIC_URL
+                  value: https://podcasts.{{SECRET_DOMAIN}}
+                - name: ABS_API_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: media-automation-secrets
+                      key: AUDIOBOOKSHELF_API_KEY
+                - name: DISCORD_WEBHOOK_URL
+                  valueFrom:
+                    secretKeyRef:
+                      name: media-automation-secrets
+                      key: AUDIOBOOKSHELF_DISCORD_WEBHOOK_URL
+              resources:
+                requests:
+                  cpu: 20m
+                  memory: 32Mi
+                limits:
+                  memory: 128Mi
+              volumeMounts:
+                - name: script
+                  mountPath: /scripts
+                  readOnly: true
+          volumes:
+            - name: script
+              configMap:
+                name: audiobookshelf-digest-script

@@ -11,6 +11,7 @@ resources:
   - prowlarr
   - calibre-web-automated
   - audiobookshelf
+  - audiobookshelf-digest
   - youtarr
   - tracearr
   - downloads-cleanup
