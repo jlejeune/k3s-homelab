@@ -27,8 +27,8 @@ k3s_master_extra_args: >-
   --disable traefik
   --kube-apiserver-arg default-not-ready-toleration-seconds=120
   --kube-apiserver-arg default-unreachable-toleration-seconds=120
-  --kube-controller-arg node-monitor-period=20s
-  --kube-controller-arg node-monitor-grace-period=20s
+  --kube-controller-arg node-monitor-period=5s
+  --kube-controller-arg node-monitor-grace-period=50s
   --kube-controller-arg leader-elect-lease-duration=60s
   --kube-controller-arg leader-elect-renew-deadline=30s
   --kube-controller-arg leader-elect-retry-period=10s
