@@ -1,0 +1,149 @@
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: missing-episodes-search-script
+  namespace: media-automation
+data:
+  search.py: |
+    {% raw %}
+    """Ask Sonarr to search a few missing episodes each night.
+
+    Sonarr reads the RSS feeds of the indexers, but it does not search old
+    missing episodes again. This script selects the monitored episodes that
+    aired and have no file. It ignores the episodes in the download queue.
+    The episodes with the oldest search come first. SEARCH_LIMIT keeps the
+    number of queries below the API limits of the indexers.
+    """
+    import json
+    import os
+    import sys
+    import time
+    import urllib.parse
+    import urllib.request
+    from datetime import datetime, timezone
+
+    BASE = os.environ["SONARR_URL"]
+    KEY = os.environ["SONARR_API_KEY"]
+    LIMIT = int(os.environ.get("SEARCH_LIMIT", "5"))
+    DRY_RUN = os.environ.get("DRY_RUN") == "1"
+    TIMEOUT_SECONDS = 900
+    POLL_SECONDS = 10
+    NOW = datetime.now(timezone.utc)
+
+
+    def api(path, body=None, **params):
+        url = f"{BASE}/api/v3/{path}?{urllib.parse.urlencode(params)}"
+        data = None if body is None else json.dumps(body).encode()
+        headers = {"X-Api-Key": KEY, "Content-Type": "application/json"}
+        req = urllib.request.Request(url, data=data, headers=headers)
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            return json.load(resp)
+
+
+    def records(path, **params):
+        data = api(path, page=1, pageSize=1000, **params)
+        if data["totalRecords"] > len(data["records"]):
+            raise RuntimeError(f"{path}: {data['totalRecords']} records exceed one page")
+        return data["records"]
+
+
+    def candidates():
+        queued = {r["episodeId"] for r in records("queue") if "episodeId" in r}
+        missing = [
+            ep
+            for ep in records("wanted/missing", monitored="true", includeSeries="true")
+            if ep["id"] not in queued
+            and ep.get("airDateUtc")
+            and datetime.fromisoformat(ep["airDateUtc"]) < NOW
+        ]
+        # An episode without a search date sorts first.
+        missing.sort(key=lambda ep: (ep.get("lastSearchTime") or "", ep["airDateUtc"]))
+        return missing
+
+
+    def wait_for(command_id):
+        deadline = time.monotonic() + TIMEOUT_SECONDS
+        while time.monotonic() < deadline:
+            command = api(f"command/{command_id}")
+            if command["status"] not in ("queued", "started"):
+                return command
+            time.sleep(POLL_SECONDS)
+        raise RuntimeError(f"command {command_id} did not end in {TIMEOUT_SECONDS} s")
+
+
+    def main():
+        missing = candidates()
+        selected = missing[:LIMIT]
+        print(f"{len(missing)} missing episode(s), {len(selected)} selected")
+        for ep in selected:
+            print(
+                f"- {ep['series']['title']} S{ep['seasonNumber']:02}E{ep['episodeNumber']:02}"
+                f" (last search: {ep.get('lastSearchTime') or 'never'})"
+            )
+        if DRY_RUN or not selected:
+            return
+        body = {"name": "EpisodeSearch", "episodeIds": [ep["id"] for ep in selected]}
+        command = wait_for(api("command", body)["id"])
+        print(f"Sonarr: {command['status']}: {command.get('message')}")
+        if command["status"] != "completed":
+            raise RuntimeError("the search command did not complete")
+
+
+    if __name__ == "__main__":
+        try:
+            main()
+        except Exception as exc:  # noqa: BLE001
+            print(f"search failed: {exc!r}", file=sys.stderr)
+            sys.exit(1)
+    {% endraw %}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: missing-episodes-search
+  namespace: media-automation
+spec:
+  schedule: "0 3 * * *"
+  timeZone: {{TZ}}
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      # A retry can send a second batch of searches. The next night is the retry.
+      backoffLimit: 0
+      template:
+        spec:
+          restartPolicy: Never
+          securityContext:
+            runAsUser: 1026
+            runAsGroup: 100
+          containers:
+            - name: search
+              image: python:3.15-alpine
+              command: ["python3", "-I", "/scripts/search.py"]
+              env:
+                - name: SONARR_URL
+                  value: http://sonarr.media-automation.svc.cluster.local:8989
+                - name: SONARR_API_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: media-automation-secrets
+                      key: SONARR_API_KEY
+                - name: SEARCH_LIMIT
+                  value: "5"
+              resources:
+                requests:
+                  cpu: 20m
+                  memory: 32Mi
+                limits:
+                  memory: 128Mi
+              volumeMounts:
+                - name: script
+                  mountPath: /scripts
+                  readOnly: true
+          volumes:
+            - name: script
+              configMap:
+                name: missing-episodes-search-script

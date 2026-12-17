@@ -16,3 +16,4 @@ resources:
   - tracearr
   - downloads-cleanup
   - missing-media-check
+  - missing-episodes-search
