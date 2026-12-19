@@ -1,0 +1,7 @@
+---
+helmChart:
+  repo: https://prometheus-community.github.io/helm-charts
+  chartName: prometheus-smartctl-exporter
+  chartVersion: "0.20.1"
+  releaseName: smartctl-exporter
+  namespace: monitoring

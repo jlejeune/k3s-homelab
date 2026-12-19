@@ -282,6 +282,59 @@ server:
                 summary: {% raw %}"Propositions etcd en échec ({{ $labels.instance }})"{% endraw %}
                 description: {% raw %}"{{ $value | humanize }} propositions etcd ont échoué sur les 15 dernières minutes."{% endraw %}
 
+        - name: disk.rules
+          rules:
+            - alert: SsdInternalWritesHigh
+              # Attribute 233 of the WD Blue SA510 is undocumented. It behaves as the GB written to
+              # the flash. On a healthy disk it grows slower than the node writes. If it grows much
+              # faster, the SSD rewrites its own data and wears out.
+              expr: >
+                (
+                  (max by (instance, device) (increase(smartctl_device_attribute{attribute_id="233", attribute_value_type="raw"}[6h])) > 25)
+                  > on (instance, device)
+                  (5 * max by (instance, device) (increase(node_disk_written_bytes_total[6h])) / 1e9)
+                )
+                and on (instance, device) smartctl_device{model_name=~"WD Blue SA510.*"}
+              for: 30m
+              labels:
+                severity: warning
+              annotations:
+                summary: {% raw %}"Le SSD de {{ $labels.instance }} s'use tout seul"{% endraw %}
+                description: {% raw %}"Le SSD {{ $labels.device }} de {{ $labels.instance }} a écrit environ {{ $value | humanize }} Go sur ses puces en 6 heures, soit plus de 5 fois ce que le nœud lui a envoyé. Le disque est probablement défectueux: vérifier les sauvegardes et prévoir son remplacement."{% endraw %}
+
+            - alert: DiskSmartFailed
+              expr: >
+                smartctl_device_smart_status == 0
+                or
+                smartctl_device_critical_warning != 0
+              for: 15m
+              labels:
+                severity: critical
+              annotations:
+                summary: {% raw %}"Disque défaillant sur {{ $labels.instance }}"{% endraw %}
+                description: {% raw %}"SMART signale le disque {{ $labels.device }} de {{ $labels.instance }} comme défaillant. Vérifier avec smartctl -a et prévoir son remplacement."{% endraw %}
+
+            - alert: SsdWearHigh
+              # Only NVMe disks report this percentage (galadriel)
+              expr: >
+                smartctl_device_percentage_used > 80
+              for: 1h
+              labels:
+                severity: warning
+              annotations:
+                summary: {% raw %}"SSD usé sur {{ $labels.instance }}"{% endraw %}
+                description: {% raw %}"Le disque {{ $labels.device }} de {{ $labels.instance }} a atteint {{ $value | humanize }}% de sa durée de vie prévue."{% endraw %}
+
+            - alert: DiskSmartMetricsMissing
+              expr: >
+                max by (instance) (node_uname_info) unless on (instance) smartctl_device
+              for: 1h
+              labels:
+                severity: warning
+              annotations:
+                summary: {% raw %}"Métriques SMART absentes sur {{ $labels.instance }}"{% endraw %}
+                description: {% raw %}"Aucune donnée SMART pour le disque de {{ $labels.instance }} depuis 1 heure: les alertes de santé du disque ne fonctionnent plus sur ce nœud. Vérifier le pod smartctl-exporter."{% endraw %}
+
         - name: longhorn.rules
           rules:
             - alert: LonghornVolumeRobustnessDegraded

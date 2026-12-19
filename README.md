@@ -93,7 +93,7 @@ The master VIP is `192.168.1.9`, managed by **kube-vip**. The cluster runs a mix
 | **Intrusion protection** | CrowdSec (agent and LAPI) with the Traefik bouncer plugin, which bans hostile IP addresses |
 | **Storage** | Longhorn (distributed block storage on USB drives), NFS provisioner (NAS at `192.168.1.50`) |
 | **Certificates** | cert-manager with Let's Encrypt (production + staging), OVH DNS challenge webhook, local CA (`jlejeune.home`) |
-| **Monitoring** | VictoriaMetrics (TSDB), vmagent, vmalert, Grafana, Alertmanager, node-exporter, kube-state-metrics, Uptime Kuma |
+| **Monitoring** | VictoriaMetrics (TSDB), vmagent, vmalert, Grafana, Alertmanager, node-exporter, smartctl-exporter, kube-state-metrics, Uptime Kuma |
 | **Other** | Node Feature Discovery, Reloader, System Upgrade Controller |
 
 ## Applications

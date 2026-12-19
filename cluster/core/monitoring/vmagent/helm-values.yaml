@@ -57,6 +57,20 @@ extraScrapeConfigs:
         target_label: instance
         regex: "([^:]+)(:[0-9]+)?"
         replacement: "${1}"
+  - job_name: smartctl-exporter
+    kubernetes_sd_configs:
+      - role: endpoints
+        namespaces:
+          names:
+            - monitoring
+    relabel_configs:
+      - source_labels: [__meta_kubernetes_endpoints_name]
+        regex: smartctl-exporter
+        action: keep
+      # Same instance label as node-exporter, so that the alert rules can join both
+      - source_labels: [__meta_kubernetes_pod_node_name]
+        target_label: instance
+    scrape_timeout: 30s
   - job_name: traefik
     static_configs:
       - targets:

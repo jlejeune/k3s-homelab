@@ -1,0 +1,55 @@
+---
+fullnameOverride: smartctl-exporter
+
+common:
+  config:
+    # SMART counters change slowly: read each disk at most every 10 minutes
+    collect_not_more_than_period: 600s
+    # Idle SSDs report STANDBY, and the default value then skips them. All the disks are
+    # SSDs, so a read in standby does not spin up a motor.
+    smartctl_powermode_check: never
+
+# Longhorn attaches its volumes as /dev/sd* disks, so each instance reads only the
+# physical disk of the node. The Pis and theoden start from sda. On galadriel, sda is a
+# Longhorn volume and the physical disk is nvme0.
+config:
+  device_include: ^sda$
+
+affinity:
+  nodeAffinity:
+    requiredDuringSchedulingIgnoredDuringExecution:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - key: kubernetes.io/hostname
+              operator: NotIn
+              values:
+                - galadriel
+
+# The chart binds only a PodSecurityPolicy role, which Kubernetes no longer has
+rbac:
+  create: false
+
+resources: &resources
+  requests:
+    cpu: 10m
+    memory: 16Mi
+  limits:
+    cpu: 200m
+    memory: 64Mi
+
+tolerations: &tolerations
+  - key: node-role.kubernetes.io/master
+    operator: Exists
+    effect: NoSchedule
+  - key: node-role.kubernetes.io/control-plane
+    operator: Exists
+    effect: NoSchedule
+
+extraInstances:
+  - config:
+      device_include: ^nvme[0-9]+$
+    nodeSelector:
+      kubernetes.io/hostname: galadriel
+    hostNetwork: false
+    resources: *resources
+    tolerations: *tolerations
