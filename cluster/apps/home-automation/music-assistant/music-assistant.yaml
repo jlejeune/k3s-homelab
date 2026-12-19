@@ -36,7 +36,7 @@ spec:
       dnsPolicy: ClusterFirstWithHostNet
       containers:
         - name: music-assistant
-          image: ghcr.io/music-assistant/server:2.11.0
+          image: ghcr.io/music-assistant/server:2.11.1
           imagePullPolicy: IfNotPresent
           env:
             - name: TZ
