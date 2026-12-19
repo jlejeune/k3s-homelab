@@ -325,6 +325,46 @@ server:
                 summary: {% raw %}"SSD usé sur {{ $labels.instance }}"{% endraw %}
                 description: {% raw %}"Le disque {{ $labels.device }} de {{ $labels.instance }} a atteint {{ $value | humanize }}% de sa durée de vie prévue."{% endraw %}
 
+            - alert: DiskErrorsIncreasing
+              # 184 and 187: read errors, 199: errors on the link between the disk and its adapter.
+              # Not increase(): it can count the first value of a new series as a rise.
+              expr: >
+                (
+                  smartctl_device_attribute{attribute_id=~"184|187|199", attribute_value_type="raw"}
+                  - min_over_time(smartctl_device_attribute{attribute_id=~"184|187|199", attribute_value_type="raw"}[1d])
+                ) > 0
+                or
+                (smartctl_device_media_errors - min_over_time(smartctl_device_media_errors[1d])) > 0
+              for: 5m
+              labels:
+                severity: warning
+              annotations:
+                summary: {% raw %}"Nouvelles erreurs disque sur {{ $labels.instance }}"{% endraw %}
+                description: {% raw %}"Le disque {{ $labels.device }} de {{ $labels.instance }} compte {{ $value | humanize }} nouvelle(s) erreur(s) en 24 heures (compteur: {{ with $labels.attribute_name }}{{ . }}{{ else }}media_errors{{ end }}). Si le compteur est UDMA_CRC_Error_Count, vérifier le câble ou le boîtier. Sinon, vérifier les sauvegardes et prévoir le remplacement du disque."{% endraw %}
+
+            - alert: DiskReallocatedSectorsIncreasing
+              expr: >
+                (
+                  smartctl_device_attribute{attribute_id="5", attribute_value_type="raw"}
+                  - min_over_time(smartctl_device_attribute{attribute_id="5", attribute_value_type="raw"}[7d])
+                ) > 0
+              for: 5m
+              labels:
+                severity: warning
+              annotations:
+                summary: {% raw %}"Secteurs réalloués en hausse sur {{ $labels.instance }}"{% endraw %}
+                description: {% raw %}"Le disque {{ $labels.device }} de {{ $labels.instance }} a remplacé {{ $value | humanize }} secteur(s) défectueux en 7 jours. Si la hausse continue, prévoir son remplacement."{% endraw %}
+
+            - alert: DiskTemperatureHigh
+              expr: >
+                smartctl_device_temperature{temperature_type="current"} > 60
+              for: 30m
+              labels:
+                severity: warning
+              annotations:
+                summary: {% raw %}"Disque trop chaud sur {{ $labels.instance }}"{% endraw %}
+                description: {% raw %}"Le disque {{ $labels.device }} de {{ $labels.instance }} est à {{ $value | humanize }}°C depuis 30 minutes. Vérifier la ventilation."{% endraw %}
+
             - alert: DiskSmartMetricsMissing
               expr: >
                 max by (instance) (node_uname_info) unless on (instance) smartctl_device
