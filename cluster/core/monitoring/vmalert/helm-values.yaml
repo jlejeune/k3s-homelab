@@ -282,6 +282,42 @@ server:
                 summary: {% raw %}"Propositions etcd en échec ({{ $labels.instance }})"{% endraw %}
                 description: {% raw %}"{{ $value | humanize }} propositions etcd ont échoué sur les 15 dernières minutes."{% endraw %}
 
+        - name: certificates.rules
+          rules:
+            - alert: K3sCertificateExpiringSoon
+              # When k3s starts, it renews the certificates that have less than 120 days left.
+              # The 60-day limit gives a routine restart 60 days to renew them without an alert.
+              # The kubernetes-apiservers job has the same series for the master: use one job only.
+              expr: >
+                min by (instance) (k3s_certificate_expiration_seconds{job="kubernetes-nodes", usages!~".*CertSign.*"}) / 86400 < 60
+              for: 1h
+              labels:
+                severity: warning
+              annotations:
+                summary: {% raw %}"Certificat k3s bientôt expiré sur {{ $labels.instance }}"{% endraw %}
+                description: {% raw %}"Durée de vie restante du certificat k3s le plus ancien de {{ $labels.instance }}: {{ printf `%.0f` $value }} jours (négatif: déjà expiré). Redémarrer k3s sur ce nœud le renouvelle. Si l'alerte persiste, lancer k3s certificate check sur le nœud: il peut s'agir de restes d'un ancien rôle master."{% endraw %}
+
+            - alert: K3sCertificateExpiryCritical
+              expr: >
+                min by (instance) (k3s_certificate_expiration_seconds{job="kubernetes-nodes", usages!~".*CertSign.*"}) / 86400 < 14
+              for: 1h
+              labels:
+                severity: critical
+              annotations:
+                summary: {% raw %}"Certificat k3s expiré ou presque sur {{ $labels.instance }}"{% endraw %}
+                description: {% raw %}"Durée de vie restante du certificat k3s le plus ancien de {{ $labels.instance }}: {{ printf `%.0f` $value }} jours (négatif: déjà expiré). Redémarrer k3s sur ce nœud sans attendre pour le renouveler."{% endraw %}
+
+            - alert: K3sCACertificateExpiringSoon
+              # k3s does not renew the CA certificates. You must rotate them manually.
+              expr: >
+                min by (subject) (k3s_certificate_expiration_seconds{job="kubernetes-nodes", usages=~".*CertSign.*"}) / 86400 < 365
+              for: 1h
+              labels:
+                severity: warning
+              annotations:
+                summary: {% raw %}"CA k3s à renouveler: {{ $labels.subject }}"{% endraw %}
+                description: {% raw %}"La CA {{ $labels.subject }} expire dans {{ printf `%.0f` $value }} jours. k3s ne la renouvelle pas automatiquement: planifier sa rotation avec k3s certificate rotate-ca."{% endraw %}
+
         - name: disk.rules
           rules:
             - alert: SsdInternalWritesHigh
