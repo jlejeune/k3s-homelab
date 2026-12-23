@@ -42,12 +42,17 @@ spec:
               value: "false"
             - name: vip_leaderelection
               value: "true"
+            # The system SSD of theoden stops writing for 1 to 10 seconds about
+            # 30 times a day, which slows etcd and the API. With a renew
+            # deadline of 3 s, kube-vip dropped the VIP and restarted at each
+            # long stall. Only theoden can run kube-vip, so a longer lease
+            # costs no failover time. These are the Kubernetes default values.
             - name: vip_leaseduration
-              value: "5"
+              value: "15"
             - name: vip_renewdeadline
-              value: "3"
+              value: "10"
             - name: vip_retryperiod
-              value: "1"
+              value: "2"
             - name: address
               value: {{K3S_MASTER_VIP}}
           image: ghcr.io/kube-vip/kube-vip:v1.3.3
