@@ -9,7 +9,6 @@
 # Helm charts create some PVCs, so the labels of these PVCs are not in git.
 # We set their labels with "kubectl label pvc" on the live cluster:
 #   monitoring/server-volume-victoria-metrics-single-server-0
-#   monitoring/prometheus-prometheus-prometheus-db-prometheus-prometheus-prometheus-0
 apiVersion: longhorn.io/v1beta2
 kind: RecurringJob
 metadata:
