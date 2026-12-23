@@ -14,6 +14,15 @@ log:
   level: INFO
 accessLog:
   enabled: true
+  # The common log format shows Referer and User-Agent only when Traefik
+  # keeps these headers. CrowdSec needs the User-Agent to detect bad bots.
+  # The other headers (Cookie, Authorization) stay out of the log.
+  fields:
+    headers:
+      defaultMode: drop
+      names:
+        User-Agent: keep
+        Referer: keep
 api:
   dashboard: true
 experimental:
