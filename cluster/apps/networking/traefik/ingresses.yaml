@@ -369,6 +369,8 @@ spec:
         - name: api@internal
           kind: TraefikService
       middlewares:
+        - name: lan-only
+          namespace: networking
         - name: forwardauth-authelia
           namespace: networking
         - name: security-header
@@ -390,6 +392,8 @@ spec:
     - kind: Rule
       match: "Host(`longhorn.{{SECRET_DOMAIN}}`) && PathPrefix(`/`)"
       middlewares:
+        - name: lan-only
+          namespace: networking
         - name: forwardauth-authelia
           namespace: networking
         - name: security-header
@@ -417,6 +421,8 @@ spec:
     - kind: Rule
       match: "Host(`ha-code.{{SECRET_DOMAIN}}`) && PathPrefix(`/`)"
       middlewares:
+        - name: lan-only
+          namespace: networking
         - name: forwardauth-authelia
           namespace: networking
       services:
@@ -443,6 +449,8 @@ spec:
     - kind: Rule
       match: "Host(`music-assistant.{{SECRET_DOMAIN}}`) && PathPrefix(`/`)"
       middlewares:
+        - name: lan-only
+          namespace: networking
         - name: security-header
           namespace: networking
       services:
@@ -468,6 +476,8 @@ spec:
     - kind: Rule
       match: "Host(`grafana.{{SECRET_DOMAIN}}`) && PathPrefix(`/`)"
       middlewares:
+        - name: lan-only
+          namespace: networking
         - name: forwardauth-authelia
           namespace: networking
         - name: security-header
@@ -494,6 +504,8 @@ spec:
     - kind: Rule
       match: "Host(`victoria-metrics.{{SECRET_DOMAIN}}`) && PathPrefix(`/`)"
       middlewares:
+        - name: lan-only
+          namespace: networking
         - name: forwardauth-authelia
           namespace: networking
         - name: security-header
@@ -520,6 +532,8 @@ spec:
     - kind: Rule
       match: "Host(`alertmanager.{{SECRET_DOMAIN}}`) && PathPrefix(`/`)"
       middlewares:
+        - name: lan-only
+          namespace: networking
         - name: forwardauth-authelia
           namespace: networking
         - name: security-header
@@ -546,6 +560,8 @@ spec:
     - kind: Rule
       match: "Host(`vmalert.{{SECRET_DOMAIN}}`) && PathPrefix(`/`)"
       middlewares:
+        - name: lan-only
+          namespace: networking
         - name: forwardauth-authelia
           namespace: networking
         - name: security-header
@@ -572,6 +588,8 @@ spec:
     - kind: Rule
       match: "Host(`status.{{SECRET_DOMAIN}}`) && PathPrefix(`/`)"
       middlewares:
+        - name: lan-only
+          namespace: networking
         - name: forwardauth-authelia
           namespace: networking
         - name: security-header
@@ -598,6 +616,8 @@ spec:
       match: "Host(`esphome.{{SECRET_DOMAIN}}`) && Method(`OPTIONS`)"
       priority: 100
       middlewares:
+        - name: lan-only
+          namespace: networking
         - name: private-network-access
           namespace: networking
       services:
@@ -623,6 +643,8 @@ spec:
     - kind: Rule
       match: "Host(`esphome.{{SECRET_DOMAIN}}`) && PathPrefix(`/`)"
       middlewares:
+        - name: lan-only
+          namespace: networking
         - name: forwardauth-authelia
           namespace: networking
         - name: private-network-access
@@ -702,6 +724,8 @@ spec:
     - kind: Rule
       match: "Host(`calibre.{{SECRET_DOMAIN}}`) && PathPrefix(`/`)"
       middlewares:
+        - name: lan-only
+          namespace: networking
         - name: forwardauth-authelia
           namespace: networking
         - name: security-header
@@ -729,6 +753,8 @@ spec:
     - kind: Rule
       match: "Host(`calibre.{{SECRET_DOMAIN}}`) && PathPrefix(`/opds`)"
       middlewares:
+        - name: lan-only
+          namespace: networking
         - name: security-header
           namespace: networking
       services:
@@ -779,6 +805,8 @@ spec:
     - kind: Rule
       match: Host(`lam.{{SECRET_DOMAIN}}`)
       middlewares:
+        - name: lan-only
+          namespace: networking
         - name: forwardauth-authelia
           namespace: networking
         - name: security-header
@@ -805,6 +833,8 @@ spec:
     - kind: Rule
       match: "Host(`sonarr.{{SECRET_DOMAIN}}`) && PathPrefix(`/`)"
       middlewares:
+        - name: lan-only
+          namespace: networking
         - name: forwardauth-authelia
           namespace: networking
         - name: security-header
@@ -832,6 +862,8 @@ spec:
     - kind: Rule
       match: "Host(`budget.{{SECRET_DOMAIN}}`) && PathPrefix(`/`)"
       middlewares:
+        - name: lan-only
+          namespace: networking
         - name: forwardauth-authelia
           namespace: networking
         - name: security-header
@@ -859,6 +891,8 @@ spec:
     - kind: Rule
       match: "Host(`youtarr.{{SECRET_DOMAIN}}`) && PathPrefix(`/`)"
       middlewares:
+        - name: lan-only
+          namespace: networking
         - name: forwardauth-authelia
           namespace: networking
         - name: security-header
@@ -886,6 +920,8 @@ spec:
     - kind: Rule
       match: "Host(`tracearr.{{SECRET_DOMAIN}}`) && PathPrefix(`/`)"
       middlewares:
+        - name: lan-only
+          namespace: networking
         - name: forwardauth-authelia
           namespace: networking
         - name: security-header
@@ -913,6 +949,8 @@ spec:
     - kind: Rule
       match: "Host(`radarr.{{SECRET_DOMAIN}}`) && PathPrefix(`/`)"
       middlewares:
+        - name: lan-only
+          namespace: networking
         - name: forwardauth-authelia
           namespace: networking
         - name: security-header
@@ -990,6 +1028,8 @@ spec:
     - kind: Rule
       match: "Host(`prowlarr.{{SECRET_DOMAIN}}`) && PathPrefix(`/`)"
       middlewares:
+        - name: lan-only
+          namespace: networking
         - name: forwardauth-authelia
           namespace: networking
         - name: security-header
@@ -1044,6 +1084,8 @@ spec:
     - kind: Rule
       match: "Host(`technitium.{{SECRET_DOMAIN}}`) && PathPrefix(`/`)"
       middlewares:
+        - name: lan-only
+          namespace: networking
         - name: forwardauth-authelia
           namespace: networking
         - name: security-header

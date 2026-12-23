@@ -1,0 +1,16 @@
+---
+# Lets through only clients from the home network, WireGuard and the pods.
+# Every route shares the websecure entry point that the router forwards from
+# the internet, so a route without public DNS is still reachable with the
+# right Host name. Add this middleware to every route that must stay inside.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: lan-only
+  namespace: networking
+spec:
+  ipAllowList:
+    sourceRange:
+      - 192.168.1.0/24  # Home network
+      - 192.168.2.0/24  # WireGuard clients
+      - 10.42.0.0/16    # Pods

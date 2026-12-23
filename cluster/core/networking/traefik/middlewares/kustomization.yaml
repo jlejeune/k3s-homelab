@@ -8,3 +8,4 @@ resources:
   - private-network-access.yaml
   - security-header.yaml
   - crowdsec.yaml
+  - lan-only.yaml
