@@ -168,8 +168,10 @@ data:
       period: 30
       skew: 1
       secret_size: 32
+    # Passkeys from a phone, Windows Hello or a password manager work
+    # without a hardware key. No access rule asks for two factors yet.
     webauthn:
-      disable: true
+      disable: false
       display_name: Authelia
       attestation_conveyance_preference: indirect
       selection_criteria:
