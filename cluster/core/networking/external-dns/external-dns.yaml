@@ -59,6 +59,10 @@ spec:
       containers:
         - name: external-dns
           image: registry.k8s.io/external-dns/external-dns:v0.24.0
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
           args:
             - --source=traefik-proxy
             - --source=ingress

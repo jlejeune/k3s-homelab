@@ -48,6 +48,10 @@ spec:
       containers:
         - name: technitium
           image: technitium/dns-server:15.6.2
+          resources:
+            requests:
+              cpu: 50m
+              memory: 320Mi
           envFrom:
             - configMapRef:
                 name: technitium

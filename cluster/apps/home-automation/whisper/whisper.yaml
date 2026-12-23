@@ -39,6 +39,10 @@ spec:
       containers:
         - name: whisper
           image: rhasspy/wyoming-whisper:3.13.0
+          resources:
+            requests:
+              cpu: 50m
+              memory: 700Mi
           args:
             - --model
             - base-int8

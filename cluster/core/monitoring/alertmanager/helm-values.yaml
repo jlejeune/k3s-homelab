@@ -39,3 +39,9 @@ resources:
   limits:
     cpu: 100m
     memory: 128Mi
+
+configmapReload:
+  resources:
+    requests:
+      cpu: 10m
+      memory: 16Mi

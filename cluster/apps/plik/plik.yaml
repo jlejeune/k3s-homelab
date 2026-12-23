@@ -52,6 +52,10 @@ spec:
         - name: plik
           image: rootgg/plik:1.4.4
           imagePullPolicy: IfNotPresent
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
           securityContext:
             runAsUser: 1000
             runAsGroup: 1000

@@ -85,6 +85,10 @@ spec:
         - name: donetick
           image: donetick/donetick:v0.1.91
           imagePullPolicy: IfNotPresent
+          resources:
+            requests:
+              cpu: 10m
+              memory: 64Mi
           env:
             - name: DT_ENV
               value: "selfhosted"

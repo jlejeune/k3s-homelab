@@ -43,8 +43,9 @@ spec:
           args:
             - --config=/configuration.yaml
           resources:
-            limits: {}
-            requests: {}
+            requests:
+              cpu: 10m
+              memory: 64Mi
           env:
             - name: AUTHELIA_SERVER_DISABLE_HEALTHCHECK
               value: "true"

@@ -194,6 +194,10 @@ spec:
         - name: dawarich-sidekiq
           image: freikin/dawarich:1.26.1
           imagePullPolicy: IfNotPresent
+          resources:
+            requests:
+              cpu: 100m
+              memory: 512Mi
           command:
             - sidekiq-entrypoint.sh
           args:

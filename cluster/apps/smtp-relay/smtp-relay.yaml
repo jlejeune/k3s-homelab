@@ -50,6 +50,10 @@ spec:
       containers:
         - name: smtp
           image: juanluisbaptiste/postfix:1.12.0
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
           ports:
             - containerPort: 25
           readinessProbe:
