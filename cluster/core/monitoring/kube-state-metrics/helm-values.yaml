@@ -18,10 +18,16 @@ affinity:
               operator: In
               values:
                 - amd64
+# The ConfigMap name differs from the Deployment name, so
+# reloader.stakater.com/auto does not match it. Name it here, so that the pod
+# restarts when the custom resource configuration changes.
+annotations:
+  reloader.stakater.com/auto: "true"
+  configmap.reloader.stakater.com/reload: kube-state-metrics-customresourcestate-config
 rbac:
   extraRules:
     - apiGroups: ["longhorn.io"]
-      resources: ["replicas"]
+      resources: ["replicas", "volumeattachments"]
       verbs: ["list", "watch"]
 customResourceState:
   enabled: true
@@ -46,3 +52,24 @@ customResourceState:
                     replica: [metadata, name]
                     volume: [spec, volumeName]
                     node: [spec, nodeID]
+        - groupVersionKind:
+            group: longhorn.io
+            version: v1beta2
+            kind: VolumeAttachment
+          metricNamePrefix: longhorn_cr
+          labelsFromPath:
+            volume: [spec, volume]
+          metrics:
+            - name: volumeattachment_ticket
+              # The value is the ticket generation, the series count matters
+              help: Longhorn attachment tickets, one series per ticket
+              each:
+                type: Gauge
+                gauge:
+                  # attachmentTickets is a map: each key is a ticket ID
+                  path: [spec, attachmentTickets]
+                  labelFromKey: ticket
+                  labelsFromPath:
+                    type: [type]
+                    node: [nodeID]
+                  valueFrom: [generation]

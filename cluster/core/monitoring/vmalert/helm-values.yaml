@@ -453,6 +453,23 @@ server:
                 summary: {% raw %}"Replicas Longhorn colocalisées: {{ $labels.volume }}"{% endraw %}
                 description: {% raw %}"Le volume {{ $labels.volume }} a {{ $value }} replicas sur le même nœud {{ $labels.node }} depuis 30 minutes — aucune redondance en cas de perte du nœud."{% endraw %}
 
+            - alert: LonghornAttachmentTicketStuck
+              # A Longhorn controller adds an attachment ticket to attach a volume for a task
+              # (snapshot, backup, rebuild) and removes it when the task ends. A ticket can stay
+              # after its task is gone. Then the volume stays attached to the ticket node, or
+              # moves there when its pod stops. Pod tickets (csi-attacher) and RWX tickets are
+              # expected to last, so they are excluded.
+              expr: >
+                max by (volume, ticket, type, node) (
+                  longhorn_cr_volumeattachment_ticket{type!~"csi-attacher|share-manager-controller"}
+                )
+              for: 6h
+              labels:
+                severity: warning
+              annotations:
+                summary: {% raw %}"Ticket d'attache Longhorn bloqué: {{ $labels.volume }}"{% endraw %}
+                description: {% raw %}"Le volume {{ $labels.volume }} garde depuis 6 heures le ticket {{ $labels.ticket }} (type {{ $labels.type }}, nœud {{ $labels.node }}). Il reste attaché à ce nœud ou y part quand son pod s'arrête. Pour un ticket snapshot-controller, vérifier que l'instantané n'existe plus (kubectl -n storage get snapshots.longhorn.io <nom après snapshot-controller->), puis retirer le ticket: kubectl -n storage patch volumeattachments.longhorn.io {{ $labels.volume }} --type=json -p '[{\"op\":\"remove\",\"path\":\"/spec/attachmentTickets/{{ $labels.ticket }}\"}]'"{% endraw %}
+
         - name: media.rules
           rules:
             - alert: MediaNotImported
