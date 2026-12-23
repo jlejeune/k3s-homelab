@@ -519,7 +519,9 @@ data:
         - domain: rss.{{SECRET_DOMAIN}}
           policy: one_factor
 
+        # Authelia shows the second factor settings only when at least
+        # one rule asks for two factors. Only the owner uses playscout.
         - domain: playscout.{{SECRET_DOMAIN}}
-          policy: one_factor
+          policy: two_factor
 
     ...
