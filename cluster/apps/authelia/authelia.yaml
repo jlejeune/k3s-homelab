@@ -458,10 +458,13 @@ data:
             - home
             - cluster
 
+        # The WireGuard pod masquerades VPN clients with its pod address,
+        # so the cluster network lets the VPN in.
         - domain: youtarr.{{SECRET_DOMAIN}}
           policy: one_factor
           networks:
             - home
+            - cluster
 
         - domain: tracearr.{{SECRET_DOMAIN}}
           policy: one_factor
