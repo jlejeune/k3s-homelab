@@ -360,11 +360,11 @@ data:
         - domain: home.{{SECRET_DOMAIN}}
           policy: bypass
 
-        - domain: pad.{{SECRET_DOMAIN}}
-          policy: one_factor
-
         - domain: longhorn.{{SECRET_DOMAIN}}
           policy: one_factor
+          networks:
+            - home
+            - cluster
 
         - domain: victoria-metrics.{{SECRET_DOMAIN}}
           policy: one_factor
@@ -419,13 +419,11 @@ data:
           networks:
             - home
 
-        - domain: chat.{{SECRET_DOMAIN}}
+        - domain: status.{{SECRET_DOMAIN}}
           policy: one_factor
           networks:
             - home
-
-        - domain: status.{{SECRET_DOMAIN}}
-          policy: one_factor
+            - cluster
 
         # Sonarr and Radarr check the API key on /api/ themselves.
         # Home Assistant cannot log in to Authelia, so it reaches
@@ -442,12 +440,21 @@ data:
 
         - domain: sonarr.{{SECRET_DOMAIN}}
           policy: one_factor
+          networks:
+            - home
+            - cluster
 
         - domain: radarr.{{SECRET_DOMAIN}}
           policy: one_factor
+          networks:
+            - home
+            - cluster
 
         - domain: prowlarr.{{SECRET_DOMAIN}}
           policy: one_factor
+          networks:
+            - home
+            - cluster
 
         - domain: youtarr.{{SECRET_DOMAIN}}
           policy: one_factor
@@ -466,6 +473,9 @@ data:
 
         - domain: calibre.{{SECRET_DOMAIN}}
           policy: one_factor
+          networks:
+            - home
+            - cluster
 
         - domain: pdf.{{SECRET_DOMAIN}}
           policy: one_factor
@@ -474,9 +484,6 @@ data:
           policy: one_factor
           networks:
             - home
-
-        - domain: bookmarks.{{SECRET_DOMAIN}}
-          policy: bypass
 
         - domain: nextcloud.{{SECRET_DOMAIN}}
           policy: bypass
@@ -495,6 +502,9 @@ data:
 
         - domain: lam.{{SECRET_DOMAIN}}
           policy: one_factor
+          networks:
+            - home
+            - cluster
 
         # FreshRSS checks the API password itself. Mobile clients
         # (Google Reader and Fever APIs) and WebSub callbacks
