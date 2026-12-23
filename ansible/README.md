@@ -60,7 +60,7 @@ To read the log of the service, run `journalctl -u localsend-receive`.
 
 - Download K3s binary
 - Configure K3s systemd service (master or worker)
-- Deploy kube-vip on master nodes
+- Start kube-vip on the first master of a new cluster (kluctl owns it after that)
 
 ## Playbooks
 

@@ -1,27 +1,40 @@
 ---
-- name: Create manifests directory on first master
-  ansible.builtin.file:
-    path: /var/lib/rancher/k3s/server/manifests
-    state: directory
-    owner: root
-    group: root
-    mode: "0644"
+# kube-vip gives the API the virtual IP k3s_master_vip, which the other nodes
+# use to join the cluster. Ansible only starts it on a new cluster. After that,
+# kluctl owns it (cluster/core/networking/kube-vip).
+# Do not put kube-vip in /var/lib/rancher/k3s/server/manifests: k3s applies
+# every file of that folder again at each start of the k3s server, and undid
+# the kluctl changes (old image, old lease timers).
+- name: Start kube-vip on a new cluster
   when: ansible_hostname == hostvars[groups['k3s_masters'][0]]['ansible_hostname']
+  block:
+    - name: Remove the old kube-vip files from the k3s manifests folder
+      ansible.builtin.file:
+        path: "/var/lib/rancher/k3s/server/manifests/{{ item }}"
+        state: absent
+      loop:
+        - kube-vip.yaml
+        - vip-rbac.yaml
 
-- name: Download vip rbac manifest to first master
-  ansible.builtin.get_url:
-    url: https://kube-vip.io/manifests/rbac.yaml
-    dest: /var/lib/rancher/k3s/server/manifests/vip-rbac.yaml
-    owner: root
-    group: root
-    mode: "0644"
-  when: ansible_hostname == hostvars[groups['k3s_masters'][0]]['ansible_hostname']
+    - name: Copy the kube-vip manifest to the first master
+      ansible.builtin.template:
+        src: kube-vip.manifest.yaml.j2
+        dest: /var/lib/rancher/k3s/server/kube-vip-bootstrap.yaml
+        owner: root
+        group: root
+        mode: "0600"
 
-- name: Copy kube-vip manifest to first master
-  ansible.builtin.template:
-    src: kube-vip.manifest.yaml.j2
-    dest: /var/lib/rancher/k3s/server/manifests/kube-vip.yaml
-    owner: root
-    group: root
-    mode: "0644"
-  when: ansible_hostname == hostvars[groups['k3s_masters'][0]]['ansible_hostname']
+    - name: Check if the kube-vip DaemonSet exists
+      ansible.builtin.command: >-
+        k3s kubectl --kubeconfig /etc/rancher/k3s/k3s.yaml
+        -n networking get daemonset kube-vip
+      register: kube_vip_daemonset
+      changed_when: false
+      failed_when: false
+
+    - name: Apply the kube-vip manifest when the DaemonSet does not exist
+      ansible.builtin.command: >-
+        k3s kubectl --kubeconfig /etc/rancher/k3s/k3s.yaml
+        apply -f /var/lib/rancher/k3s/server/kube-vip-bootstrap.yaml
+      changed_when: true
+      when: kube_vip_daemonset.rc != 0

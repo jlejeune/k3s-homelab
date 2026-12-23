@@ -1,4 +1,57 @@
 ---
+# kube-vip for a new cluster only. Ansible applies this file once, when the
+# DaemonSet does not exist yet. After that, kluctl owns these objects
+# (cluster/core/networking/kube-vip): keep both files the same.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: networking
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: kube-vip
+  namespace: networking
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: kube-vip-role
+  annotations:
+    rbac.authorization.kubernetes.io/autoupdate: "true"
+rules:
+  - apiGroups: [""]
+    resources: ["services/status"]
+    verbs: ["update"]
+  - apiGroups: [""]
+    resources: ["services", "endpoints"]
+    verbs: ["list", "get", "watch", "update"]
+  - apiGroups: [""]
+    resources: ["nodes"]
+    verbs: ["list", "get", "watch", "update", "patch"]
+  - apiGroups: ["coordination.k8s.io"]
+    resources: ["leases"]
+    verbs: ["list", "get", "watch", "update", "create"]
+  - apiGroups: ["discovery.k8s.io"]
+    resources: ["endpointslices"]
+    verbs: ["list", "get", "watch", "update"]
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: kube-vip-binding
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: kube-vip-role
+subjects:
+  - kind: ServiceAccount
+    name: kube-vip
+    namespace: networking
+---
 apiVersion: apps/v1
 kind: DaemonSet
 metadata:
@@ -42,12 +95,13 @@ spec:
               value: "false"
             - name: vip_leaderelection
               value: "true"
+            # Same timers as cluster/core/networking/kube-vip/kube-vip.yaml
             - name: vip_leaseduration
-              value: "5"
+              value: "15"
             - name: vip_renewdeadline
-              value: "3"
+              value: "10"
             - name: vip_retryperiod
-              value: "1"
+              value: "2"
             - name: address
               value: {{ k3s_master_vip }}
           image: ghcr.io/kube-vip/kube-vip:v1.3.3
