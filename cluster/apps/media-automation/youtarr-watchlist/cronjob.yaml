@@ -9,11 +9,15 @@ data:
     {% raw %}
     """Keep a Jellyfin playlist of the protected Youtarr videos to watch.
 
-    The init container writes the YouTube IDs of the protected videos, newest
-    download first. This script removes the videos that the user watched and
-    makes the playlist match the rest. It changes nothing in Youtarr.
+    The init container writes the Youtarr ID and the YouTube ID of each
+    protected video, newest download first. This script removes the videos
+    that the user watched and makes the playlist match the rest. The script
+    owns the playlist. It overwrites each manual change.
 
-    The script owns the playlist. It overwrites each manual change.
+    "Protected" in Youtarr means "to watch". A favorite in Jellyfin means "to
+    keep". If a video is not a favorite, the script removes the protection
+    KEEP_DAYS days after the user watched it. The automatic removal of Youtarr
+    then deletes the file.
     """
     import json
     import os
@@ -21,30 +25,40 @@ data:
     import sys
     import urllib.parse
     import urllib.request
+    from datetime import datetime, timedelta, timezone
 
     URL = os.environ["JELLYFIN_URL"]
     USER = os.environ["JELLYFIN_USER"]
     LIBRARY_PATH = os.environ["LIBRARY_PATH"]
     PLAYLIST = os.environ["PLAYLIST_NAME"]
     IDS_FILE = os.environ.get("IDS_FILE", "/work/ids")
+    YOUTARR_URL = os.environ["YOUTARR_URL"]
+    KEEP_DAYS = int(os.environ["KEEP_DAYS"])
+    # Without "1", the script only prints the videos that it would unprotect.
+    UNPROTECT = os.environ.get("UNPROTECT") == "1"
+    # One-time mode: mark the watched videos as favorites, then stop.
+    FAVORITE_WATCHED = os.environ.get("FAVORITE_WATCHED") == "1"
     DRY_RUN = os.environ.get("DRY_RUN") == "1"
     # Youtarr ends each file name with the YouTube ID in brackets.
     YOUTUBE_ID = re.compile(r"\[([\w-]{11})\]\.\w+$", re.ASCII)
 
 
-    def api(method, path, body=None, **params):
-        url = f"{URL}{path}"
-        if params:
-            url += "?" + urllib.parse.urlencode(params)
-        headers = {
-            "Authorization": f'MediaBrowser Token="{os.environ["JELLYFIN_API_KEY"]}"',
-            "Content-Type": "application/json",
-        }
+    def request(method, url, body=None, headers=None):
+        headers = {"Content-Type": "application/json", **(headers or {})}
         data = None if body is None else json.dumps(body).encode()
         req = urllib.request.Request(url, data=data, headers=headers, method=method)
         with urllib.request.urlopen(req, timeout=60) as resp:
             content = resp.read()
         return json.loads(content) if content else None
+
+
+    def api(method, path, body=None, **params):
+        """Call the Jellyfin API."""
+        url = f"{URL}{path}"
+        if params:
+            url += "?" + urllib.parse.urlencode(params)
+        token = f'MediaBrowser Token="{os.environ["JELLYFIN_API_KEY"]}"'
+        return request(method, url, body, {"Authorization": token})
 
 
     def find_user():
@@ -81,18 +95,7 @@ data:
         return [item["Id"] for item in items if item["Name"] == PLAYLIST]
 
 
-    def main():
-        with open(IDS_FILE, encoding="ascii") as file:
-            protected = file.read().split()
-        user_id = find_user()
-        videos = library_videos(user_id)
-        found = [videos[yt_id] for yt_id in protected if yt_id in videos]
-        # Jellyfin can lose the library for a short time. Keep the playlist then.
-        if protected and not found:
-            raise LookupError("Jellyfin has none of the protected videos, playlist not changed")
-        wanted = [item["Id"] for item in found if not item["UserData"]["Played"]]
-        print(f"{len(protected)} protected, {len(found)} in Jellyfin, {len(wanted)} to watch")
-
+    def update_playlist(user_id, wanted):
         playlists = find_playlists(user_id)
         if len(playlists) == 1:
             entries = api("GET", f"/Playlists/{playlists[0]}/Items", userId=user_id)["Items"]
@@ -115,6 +118,54 @@ data:
                 "Name": PLAYLIST, "Ids": wanted, "UserId": user_id,
                 "MediaType": "Video", "IsPublic": False})
         print("Playlist updated")
+
+
+    def favorite_watched(user_id, watched):
+        for _, item in watched:
+            if item["UserData"]["IsFavorite"]:
+                continue
+            print(f"{'Would add' if DRY_RUN else 'Add'} favorite: {item['Name']}")
+            if not DRY_RUN:
+                api("POST", f"/UserFavoriteItems/{item['Id']}", userId=user_id)
+
+
+    def unprotect_watched(watched):
+        limit = datetime.now(timezone.utc) - timedelta(days=KEEP_DAYS)
+        for youtarr_id, item in watched:
+            data = item["UserData"]
+            # Keep a video that has no watch date, because its age is unknown.
+            if data["IsFavorite"] or not data.get("LastPlayedDate"):
+                continue
+            # The date is in UTC. The first 19 characters stop at the seconds.
+            played = datetime.fromisoformat(data["LastPlayedDate"][:19]).replace(tzinfo=timezone.utc)
+            if played > limit:
+                continue
+            active = UNPROTECT and not DRY_RUN
+            print(f"{'Unprotect' if active else 'Would unprotect'}: {item['Name']} "
+                  f"(watched {played:%Y-%m-%d})")
+            if active:
+                request("PATCH", f"{YOUTARR_URL}/api/videos/{youtarr_id}/protected",
+                        {"protected": False})
+
+
+    def main():
+        with open(IDS_FILE, encoding="ascii") as file:
+            protected = [line.split() for line in file if line.strip()]
+        user_id = find_user()
+        videos = library_videos(user_id)
+        found = [(youtarr_id, videos[yt_id]) for youtarr_id, yt_id in protected if yt_id in videos]
+        # Jellyfin can lose the library for a short time. Keep the playlist then.
+        if protected and not found:
+            raise LookupError("Jellyfin has none of the protected videos, playlist not changed")
+        wanted = [item["Id"] for _, item in found if not item["UserData"]["Played"]]
+        watched = [entry for entry in found if entry[1]["UserData"]["Played"]]
+        print(f"{len(protected)} protected, {len(found)} in Jellyfin, {len(wanted)} to watch")
+
+        if FAVORITE_WATCHED:
+            favorite_watched(user_id, watched)
+            return
+        update_playlist(user_id, wanted)
+        unprotect_watched(watched)
 
 
     if __name__ == "__main__":
@@ -157,7 +208,7 @@ spec:
               args:
                 - >-
                   mariadb -h youtarr-db -u youtarr --batch --skip-column-names
-                  -e "SELECT youtube_id FROM videos
+                  -e "SELECT id, youtube_id FROM videos
                   WHERE protected = 1 AND removed = 0
                   ORDER BY last_downloaded_at DESC, id DESC"
                   youtarr > /work/ids
@@ -189,6 +240,13 @@ spec:
                   value: /youtube
                 - name: PLAYLIST_NAME
                   value: "YT: À voir"
+                - name: YOUTARR_URL
+                  value: http://youtarr.media-automation.svc.cluster.local:3011
+                - name: KEEP_DAYS
+                  value: "3"
+                # "0" only prints the videos to unprotect.
+                - name: UNPROTECT
+                  value: "1"
                 - name: PYTHONUTF8
                   value: "1"
                 - name: JELLYFIN_API_KEY
