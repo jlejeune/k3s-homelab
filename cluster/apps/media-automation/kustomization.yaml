@@ -13,6 +13,7 @@ resources:
   - audiobookshelf
   - audiobookshelf-digest
   - youtarr
+  - youtarr-watchlist
   - tracearr
   - downloads-cleanup
   - missing-media-check

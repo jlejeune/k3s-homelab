@@ -1,0 +1,217 @@
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: youtarr-watchlist-script
+  namespace: media-automation
+data:
+  watchlist.py: |
+    {% raw %}
+    """Keep a Jellyfin playlist of the protected Youtarr videos to watch.
+
+    The init container writes the YouTube IDs of the protected videos, newest
+    download first. This script removes the videos that the user watched and
+    makes the playlist match the rest. It changes nothing in Youtarr.
+
+    The script owns the playlist. It overwrites each manual change.
+    """
+    import json
+    import os
+    import re
+    import sys
+    import urllib.parse
+    import urllib.request
+
+    URL = os.environ["JELLYFIN_URL"]
+    USER = os.environ["JELLYFIN_USER"]
+    LIBRARY_PATH = os.environ["LIBRARY_PATH"]
+    PLAYLIST = os.environ["PLAYLIST_NAME"]
+    IDS_FILE = os.environ.get("IDS_FILE", "/work/ids")
+    DRY_RUN = os.environ.get("DRY_RUN") == "1"
+    # Youtarr ends each file name with the YouTube ID in brackets.
+    YOUTUBE_ID = re.compile(r"\[([\w-]{11})\]\.\w+$", re.ASCII)
+
+
+    def api(method, path, body=None, **params):
+        url = f"{URL}{path}"
+        if params:
+            url += "?" + urllib.parse.urlencode(params)
+        headers = {
+            "Authorization": f'MediaBrowser Token="{os.environ["JELLYFIN_API_KEY"]}"',
+            "Content-Type": "application/json",
+        }
+        data = None if body is None else json.dumps(body).encode()
+        req = urllib.request.Request(url, data=data, headers=headers, method=method)
+        with urllib.request.urlopen(req, timeout=60) as resp:
+            content = resp.read()
+        return json.loads(content) if content else None
+
+
+    def find_user():
+        for user in api("GET", "/Users"):
+            if user["Name"].casefold() == USER.casefold():
+                return user["Id"]
+        raise LookupError(f"Jellyfin has no user {USER!r}")
+
+
+    def find_library():
+        for folder in api("GET", "/Library/VirtualFolders"):
+            if LIBRARY_PATH in (path.rstrip("/") for path in folder["Locations"]):
+                return folder["ItemId"]
+        raise LookupError(f"Jellyfin has no library with the folder {LIBRARY_PATH!r}")
+
+
+    def library_videos(user_id):
+        """Return the Jellyfin videos of the Youtarr library by YouTube ID."""
+        items = api(
+            "GET", "/Items", userId=user_id, parentId=find_library(), recursive="true",
+            includeItemTypes="Movie,Video", fields="Path", enableUserData="true",
+            collapseBoxSetItems="false")["Items"]
+        videos = {}
+        for item in items:
+            match = YOUTUBE_ID.search(item.get("Path") or "")
+            if match:
+                videos[match[1]] = item
+        return videos
+
+
+    def find_playlists(user_id):
+        items = api("GET", "/Items", userId=user_id, recursive="true",
+                    includeItemTypes="Playlist")["Items"]
+        return [item["Id"] for item in items if item["Name"] == PLAYLIST]
+
+
+    def main():
+        with open(IDS_FILE, encoding="ascii") as file:
+            protected = file.read().split()
+        user_id = find_user()
+        videos = library_videos(user_id)
+        found = [videos[yt_id] for yt_id in protected if yt_id in videos]
+        # Jellyfin can lose the library for a short time. Keep the playlist then.
+        if protected and not found:
+            raise LookupError("Jellyfin has none of the protected videos, playlist not changed")
+        wanted = [item["Id"] for item in found if not item["UserData"]["Played"]]
+        print(f"{len(protected)} protected, {len(found)} in Jellyfin, {len(wanted)} to watch")
+
+        playlists = find_playlists(user_id)
+        if len(playlists) == 1:
+            entries = api("GET", f"/Playlists/{playlists[0]}/Items", userId=user_id)["Items"]
+            if [item["Id"] for item in entries] == wanted:
+                print("Playlist is up to date")
+                return
+        elif not playlists and not wanted:
+            print("Nothing to watch")
+            return
+        if DRY_RUN:
+            print(f"Dry run: {len(playlists)} playlist(s) to replace")
+            return
+
+        # An API key cannot remove one entry of a playlist, so replace all of it.
+        # If the creation fails, the next run creates the playlist.
+        for playlist_id in playlists:
+            api("DELETE", f"/Items/{playlist_id}")
+        if wanted:
+            api("POST", "/Playlists", {
+                "Name": PLAYLIST, "Ids": wanted, "UserId": user_id,
+                "MediaType": "Video", "IsPublic": False})
+        print("Playlist updated")
+
+
+    if __name__ == "__main__":
+        try:
+            main()
+        except Exception as exc:  # noqa: BLE001
+            print(f"watchlist failed: {exc!r}", file=sys.stderr)
+            sys.exit(1)
+    {% endraw %}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: youtarr-watchlist
+  namespace: media-automation
+spec:
+  schedule: "*/10 * * * *"
+  timeZone: {{TZ}}
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 300
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      # The next run is soon enough, so do not retry.
+      backoffLimit: 0
+      activeDeadlineSeconds: 300
+      template:
+        spec:
+          restartPolicy: Never
+          securityContext:
+            runAsUser: 1026
+            runAsGroup: 100
+          initContainers:
+            # The Youtarr API contacts YouTube for each listed video, so read
+            # the database instead.
+            - name: protected-videos
+              image: docker.io/library/mariadb:10.11.20
+              command: ["sh", "-c"]
+              args:
+                - >-
+                  mariadb -h youtarr-db -u youtarr --batch --skip-column-names
+                  -e "SELECT youtube_id FROM videos
+                  WHERE protected = 1 AND removed = 0
+                  ORDER BY last_downloaded_at DESC, id DESC"
+                  youtarr > /work/ids
+              env:
+                - name: MYSQL_PWD
+                  valueFrom:
+                    secretKeyRef:
+                      name: media-automation-secrets
+                      key: YOUTARR_DB_PASSWORD
+              resources:
+                requests:
+                  cpu: 20m
+                  memory: 32Mi
+                limits:
+                  memory: 128Mi
+              volumeMounts:
+                - name: work
+                  mountPath: /work
+          containers:
+            - name: watchlist
+              image: python:3.15-alpine
+              command: ["python3", "-I", "/scripts/watchlist.py"]
+              env:
+                - name: JELLYFIN_URL
+                  value: http://jellyfin.jellyfin.svc.cluster.local:8096
+                - name: JELLYFIN_USER
+                  value: jlejeune
+                - name: LIBRARY_PATH
+                  value: /youtube
+                - name: PLAYLIST_NAME
+                  value: "YT: À voir"
+                - name: PYTHONUTF8
+                  value: "1"
+                - name: JELLYFIN_API_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: media-automation-secrets
+                      key: JELLYFIN_API_KEY
+              resources:
+                requests:
+                  cpu: 20m
+                  memory: 32Mi
+                limits:
+                  memory: 128Mi
+              volumeMounts:
+                - name: script
+                  mountPath: /scripts
+                  readOnly: true
+                - name: work
+                  mountPath: /work
+                  readOnly: true
+          volumes:
+            - name: script
+              configMap:
+                name: youtarr-watchlist-script
+            - name: work
+              emptyDir: {}
