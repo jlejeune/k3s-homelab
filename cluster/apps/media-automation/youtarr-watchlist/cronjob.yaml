@@ -14,10 +14,10 @@ data:
     that the user watched and makes the playlist match the rest. The script
     owns the playlist. It overwrites each manual change.
 
-    "Protected" in Youtarr means "to watch". A favorite in Jellyfin means "to
-    keep". If a video is not a favorite, the script removes the protection
-    KEEP_DAYS days after the user watched it. The automatic removal of Youtarr
-    then deletes the file.
+    "Protected" in Youtarr means "to watch". In Jellyfin, a favorite or a video
+    in a personal playlist means "to keep". The script removes the protection
+    of the other videos KEEP_DAYS days after the user watched them. The
+    automatic removal of Youtarr then deletes the files.
     """
     import json
     import os
@@ -32,6 +32,9 @@ data:
     LIBRARY_PATH = os.environ["LIBRARY_PATH"]
     PLAYLIST = os.environ["PLAYLIST_NAME"]
     IDS_FILE = os.environ.get("IDS_FILE", "/work/ids")
+    # Youtarr gives this prefix to the playlists that it copies from YouTube.
+    # They are not personal playlists, so they do not keep a video.
+    YOUTARR_PREFIX = "YT: "
     YOUTARR_URL = os.environ["YOUTARR_URL"]
     KEEP_DAYS = int(os.environ["KEEP_DAYS"])
     # Without "1", the script only prints the videos that it would unprotect.
@@ -89,17 +92,30 @@ data:
         return videos
 
 
-    def find_playlists(user_id):
-        items = api("GET", "/Items", userId=user_id, recursive="true",
-                    includeItemTypes="Playlist")["Items"]
-        return [item["Id"] for item in items if item["Name"] == PLAYLIST]
+    def all_playlists(user_id):
+        return api("GET", "/Items", userId=user_id, recursive="true",
+                   includeItemTypes="Playlist")["Items"]
+
+
+    def playlist_entries(user_id, playlist_id):
+        items = api("GET", f"/Playlists/{playlist_id}/Items", userId=user_id)["Items"]
+        return [item["Id"] for item in items]
+
+
+    def personal_entries(user_id):
+        """Return the IDs of all the videos in the personal playlists."""
+        kept = set()
+        for playlist in all_playlists(user_id):
+            name = playlist["Name"]
+            if name != PLAYLIST and not name.startswith(YOUTARR_PREFIX):
+                kept.update(playlist_entries(user_id, playlist["Id"]))
+        return kept
 
 
     def update_playlist(user_id, wanted):
-        playlists = find_playlists(user_id)
+        playlists = [item["Id"] for item in all_playlists(user_id) if item["Name"] == PLAYLIST]
         if len(playlists) == 1:
-            entries = api("GET", f"/Playlists/{playlists[0]}/Items", userId=user_id)["Items"]
-            if [item["Id"] for item in entries] == wanted:
+            if playlist_entries(user_id, playlists[0]) == wanted:
                 print("Playlist is up to date")
                 return
         elif not playlists and not wanted:
@@ -129,12 +145,14 @@ data:
                 api("POST", f"/UserFavoriteItems/{item['Id']}", userId=user_id)
 
 
-    def unprotect_watched(watched):
+    def unprotect_watched(user_id, watched):
+        # If Jellyfin cannot list a playlist, the script stops here.
+        kept = personal_entries(user_id)
         limit = datetime.now(timezone.utc) - timedelta(days=KEEP_DAYS)
         for youtarr_id, item in watched:
             data = item["UserData"]
             # Keep a video that has no watch date, because its age is unknown.
-            if data["IsFavorite"] or not data.get("LastPlayedDate"):
+            if data["IsFavorite"] or item["Id"] in kept or not data.get("LastPlayedDate"):
                 continue
             # The date is in UTC. The first 19 characters stop at the seconds.
             played = datetime.fromisoformat(data["LastPlayedDate"][:19]).replace(tzinfo=timezone.utc)
@@ -165,7 +183,7 @@ data:
             favorite_watched(user_id, watched)
             return
         update_playlist(user_id, wanted)
-        unprotect_watched(watched)
+        unprotect_watched(user_id, watched)
 
 
     if __name__ == "__main__":
