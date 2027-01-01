@@ -15,9 +15,10 @@ data:
     owns the playlist. It overwrites each manual change.
 
     "Protected" in Youtarr means "to watch". In Jellyfin, a favorite or a video
-    in a personal playlist means "to keep". The script removes the protection
-    of the other videos KEEP_DAYS days after the user watched them. The
-    automatic removal of Youtarr then deletes the files.
+    in another playlist means "to keep". The playlists that Youtarr copies from
+    YouTube ("YT: ...") also count. The script removes the protection of the
+    other videos KEEP_DAYS days after the user watched them. The automatic
+    removal of Youtarr then deletes the files.
     """
     import json
     import os
@@ -32,9 +33,6 @@ data:
     LIBRARY_PATH = os.environ["LIBRARY_PATH"]
     PLAYLIST = os.environ["PLAYLIST_NAME"]
     IDS_FILE = os.environ.get("IDS_FILE", "/work/ids")
-    # Youtarr gives this prefix to the playlists that it copies from YouTube.
-    # They are not personal playlists, so they do not keep a video.
-    YOUTARR_PREFIX = "YT: "
     YOUTARR_URL = os.environ["YOUTARR_URL"]
     KEEP_DAYS = int(os.environ["KEEP_DAYS"])
     # Without "1", the script only prints the videos that it would unprotect.
@@ -102,12 +100,11 @@ data:
         return [item["Id"] for item in items]
 
 
-    def personal_entries(user_id):
-        """Return the IDs of all the videos in the personal playlists."""
+    def kept_entries(user_id):
+        """Return the IDs of all the videos in the other playlists."""
         kept = set()
         for playlist in all_playlists(user_id):
-            name = playlist["Name"]
-            if name != PLAYLIST and not name.startswith(YOUTARR_PREFIX):
+            if playlist["Name"] != PLAYLIST:
                 kept.update(playlist_entries(user_id, playlist["Id"]))
         return kept
 
@@ -147,7 +144,7 @@ data:
 
     def unprotect_watched(user_id, watched):
         # If Jellyfin cannot list a playlist, the script stops here.
-        kept = personal_entries(user_id)
+        kept = kept_entries(user_id)
         limit = datetime.now(timezone.utc) - timedelta(days=KEEP_DAYS)
         for youtarr_id, item in watched:
             data = item["UserData"]
