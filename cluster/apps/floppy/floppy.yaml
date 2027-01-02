@@ -95,7 +95,7 @@ spec:
       enableServiceLinks: false
       containers:
         - name: floppy
-          image: ghcr.io/dannyvfilms/floppy:26.12.24
+          image: ghcr.io/dannyvfilms/floppy:26.12.31
           imagePullPolicy: IfNotPresent
           envFrom:
             - configMapRef:
