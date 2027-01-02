@@ -296,7 +296,7 @@ spec:
       restartPolicy: Always
       containers:
         - name: dashy
-          image: lissy93/dashy:4.10.17
+          image: lissy93/dashy:4.11.0
           imagePullPolicy: IfNotPresent
           env:
             - name: PORT
