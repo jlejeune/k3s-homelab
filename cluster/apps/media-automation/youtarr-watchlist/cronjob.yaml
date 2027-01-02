@@ -11,8 +11,9 @@ data:
 
     The init container writes the Youtarr ID and the YouTube ID of each
     protected video, newest download first. This script removes the videos
-    that the user watched and makes the playlist match the rest. The script
-    owns the playlist. It overwrites each manual change.
+    that the user watched or put in another playlist, and makes the playlist
+    match the rest. The script owns the playlist. It overwrites each manual
+    change. To move a video out of the playlist, add it to another playlist.
 
     "Protected" in Youtarr means "to watch". In Jellyfin, a favorite or a video
     in another playlist means "to keep". The playlists that Youtarr copies from
@@ -142,9 +143,7 @@ data:
                 api("POST", f"/UserFavoriteItems/{item['Id']}", userId=user_id)
 
 
-    def unprotect_watched(user_id, watched):
-        # If Jellyfin cannot list a playlist, the script stops here.
-        kept = kept_entries(user_id)
+    def unprotect_watched(watched, kept):
         limit = datetime.now(timezone.utc) - timedelta(days=KEEP_DAYS)
         for youtarr_id, item in watched:
             data = item["UserData"]
@@ -172,7 +171,10 @@ data:
         # Jellyfin can lose the library for a short time. Keep the playlist then.
         if protected and not found:
             raise LookupError("Jellyfin has none of the protected videos, playlist not changed")
-        wanted = [item["Id"] for _, item in found if not item["UserData"]["Played"]]
+        # If Jellyfin cannot list a playlist, the script stops here.
+        kept = kept_entries(user_id)
+        wanted = [item["Id"] for _, item in found
+                  if not item["UserData"]["Played"] and item["Id"] not in kept]
         watched = [entry for entry in found if entry[1]["UserData"]["Played"]]
         print(f"{len(protected)} protected, {len(found)} in Jellyfin, {len(wanted)} to watch")
 
@@ -180,7 +182,7 @@ data:
             favorite_watched(user_id, watched)
             return
         update_playlist(user_id, wanted)
-        unprotect_watched(user_id, watched)
+        unprotect_watched(watched, kept)
 
 
     if __name__ == "__main__":
